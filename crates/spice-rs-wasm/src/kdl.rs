@@ -222,20 +222,20 @@ pub struct KdlNode {
 }
 
 #[derive(Clone, Debug)]
-struct KdlComp {
-    name: String,
-    kind: String,
-    value: Option<String>,
-    model: Option<String>,
-    model_params: BTreeMap<String, String>,
-    ports: Vec<(String, String)>,
+pub struct KdlComp {
+    pub name: String,
+    pub kind: String,
+    pub value: Option<String>,
+    pub model: Option<String>,
+    pub model_params: BTreeMap<String, String>,
+    pub ports: Vec<(String, String)>,
 }
 
 #[derive(Clone, Debug)]
 pub struct KdlCircuit {
     pub title: String,
     pub nodes: Vec<KdlNode>,
-    comps: Vec<KdlComp>,
+    pub comps: Vec<KdlComp>,
 }
 
 fn walk_collect(node: &Node, circuit: &mut KdlCircuit) {
