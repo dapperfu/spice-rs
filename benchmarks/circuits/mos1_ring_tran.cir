@@ -1,0 +1,161 @@
+* MOS1 ring oscillator, 51 stages
+VDD vdd 0 5
+VEN en 0 PULSE(0 5 1n 0.1n 0.1n 1u 2u)
+MPA s0 s50 vdd vdd PM W=8u L=1u
+MPB s0 en vdd vdd PM W=8u L=1u
+MNA s0 s50 mid 0 NM W=8u L=1u
+MNB mid en 0 0 NM W=8u L=1u
+MP1 s1 s0 vdd vdd PM W=8u L=1u
+MN1 s1 s0 0 0 NM W=4u L=1u
+CL1 s1 0 10f
+MP2 s2 s1 vdd vdd PM W=8u L=1u
+MN2 s2 s1 0 0 NM W=4u L=1u
+CL2 s2 0 10f
+MP3 s3 s2 vdd vdd PM W=8u L=1u
+MN3 s3 s2 0 0 NM W=4u L=1u
+CL3 s3 0 10f
+MP4 s4 s3 vdd vdd PM W=8u L=1u
+MN4 s4 s3 0 0 NM W=4u L=1u
+CL4 s4 0 10f
+MP5 s5 s4 vdd vdd PM W=8u L=1u
+MN5 s5 s4 0 0 NM W=4u L=1u
+CL5 s5 0 10f
+MP6 s6 s5 vdd vdd PM W=8u L=1u
+MN6 s6 s5 0 0 NM W=4u L=1u
+CL6 s6 0 10f
+MP7 s7 s6 vdd vdd PM W=8u L=1u
+MN7 s7 s6 0 0 NM W=4u L=1u
+CL7 s7 0 10f
+MP8 s8 s7 vdd vdd PM W=8u L=1u
+MN8 s8 s7 0 0 NM W=4u L=1u
+CL8 s8 0 10f
+MP9 s9 s8 vdd vdd PM W=8u L=1u
+MN9 s9 s8 0 0 NM W=4u L=1u
+CL9 s9 0 10f
+MP10 s10 s9 vdd vdd PM W=8u L=1u
+MN10 s10 s9 0 0 NM W=4u L=1u
+CL10 s10 0 10f
+MP11 s11 s10 vdd vdd PM W=8u L=1u
+MN11 s11 s10 0 0 NM W=4u L=1u
+CL11 s11 0 10f
+MP12 s12 s11 vdd vdd PM W=8u L=1u
+MN12 s12 s11 0 0 NM W=4u L=1u
+CL12 s12 0 10f
+MP13 s13 s12 vdd vdd PM W=8u L=1u
+MN13 s13 s12 0 0 NM W=4u L=1u
+CL13 s13 0 10f
+MP14 s14 s13 vdd vdd PM W=8u L=1u
+MN14 s14 s13 0 0 NM W=4u L=1u
+CL14 s14 0 10f
+MP15 s15 s14 vdd vdd PM W=8u L=1u
+MN15 s15 s14 0 0 NM W=4u L=1u
+CL15 s15 0 10f
+MP16 s16 s15 vdd vdd PM W=8u L=1u
+MN16 s16 s15 0 0 NM W=4u L=1u
+CL16 s16 0 10f
+MP17 s17 s16 vdd vdd PM W=8u L=1u
+MN17 s17 s16 0 0 NM W=4u L=1u
+CL17 s17 0 10f
+MP18 s18 s17 vdd vdd PM W=8u L=1u
+MN18 s18 s17 0 0 NM W=4u L=1u
+CL18 s18 0 10f
+MP19 s19 s18 vdd vdd PM W=8u L=1u
+MN19 s19 s18 0 0 NM W=4u L=1u
+CL19 s19 0 10f
+MP20 s20 s19 vdd vdd PM W=8u L=1u
+MN20 s20 s19 0 0 NM W=4u L=1u
+CL20 s20 0 10f
+MP21 s21 s20 vdd vdd PM W=8u L=1u
+MN21 s21 s20 0 0 NM W=4u L=1u
+CL21 s21 0 10f
+MP22 s22 s21 vdd vdd PM W=8u L=1u
+MN22 s22 s21 0 0 NM W=4u L=1u
+CL22 s22 0 10f
+MP23 s23 s22 vdd vdd PM W=8u L=1u
+MN23 s23 s22 0 0 NM W=4u L=1u
+CL23 s23 0 10f
+MP24 s24 s23 vdd vdd PM W=8u L=1u
+MN24 s24 s23 0 0 NM W=4u L=1u
+CL24 s24 0 10f
+MP25 s25 s24 vdd vdd PM W=8u L=1u
+MN25 s25 s24 0 0 NM W=4u L=1u
+CL25 s25 0 10f
+MP26 s26 s25 vdd vdd PM W=8u L=1u
+MN26 s26 s25 0 0 NM W=4u L=1u
+CL26 s26 0 10f
+MP27 s27 s26 vdd vdd PM W=8u L=1u
+MN27 s27 s26 0 0 NM W=4u L=1u
+CL27 s27 0 10f
+MP28 s28 s27 vdd vdd PM W=8u L=1u
+MN28 s28 s27 0 0 NM W=4u L=1u
+CL28 s28 0 10f
+MP29 s29 s28 vdd vdd PM W=8u L=1u
+MN29 s29 s28 0 0 NM W=4u L=1u
+CL29 s29 0 10f
+MP30 s30 s29 vdd vdd PM W=8u L=1u
+MN30 s30 s29 0 0 NM W=4u L=1u
+CL30 s30 0 10f
+MP31 s31 s30 vdd vdd PM W=8u L=1u
+MN31 s31 s30 0 0 NM W=4u L=1u
+CL31 s31 0 10f
+MP32 s32 s31 vdd vdd PM W=8u L=1u
+MN32 s32 s31 0 0 NM W=4u L=1u
+CL32 s32 0 10f
+MP33 s33 s32 vdd vdd PM W=8u L=1u
+MN33 s33 s32 0 0 NM W=4u L=1u
+CL33 s33 0 10f
+MP34 s34 s33 vdd vdd PM W=8u L=1u
+MN34 s34 s33 0 0 NM W=4u L=1u
+CL34 s34 0 10f
+MP35 s35 s34 vdd vdd PM W=8u L=1u
+MN35 s35 s34 0 0 NM W=4u L=1u
+CL35 s35 0 10f
+MP36 s36 s35 vdd vdd PM W=8u L=1u
+MN36 s36 s35 0 0 NM W=4u L=1u
+CL36 s36 0 10f
+MP37 s37 s36 vdd vdd PM W=8u L=1u
+MN37 s37 s36 0 0 NM W=4u L=1u
+CL37 s37 0 10f
+MP38 s38 s37 vdd vdd PM W=8u L=1u
+MN38 s38 s37 0 0 NM W=4u L=1u
+CL38 s38 0 10f
+MP39 s39 s38 vdd vdd PM W=8u L=1u
+MN39 s39 s38 0 0 NM W=4u L=1u
+CL39 s39 0 10f
+MP40 s40 s39 vdd vdd PM W=8u L=1u
+MN40 s40 s39 0 0 NM W=4u L=1u
+CL40 s40 0 10f
+MP41 s41 s40 vdd vdd PM W=8u L=1u
+MN41 s41 s40 0 0 NM W=4u L=1u
+CL41 s41 0 10f
+MP42 s42 s41 vdd vdd PM W=8u L=1u
+MN42 s42 s41 0 0 NM W=4u L=1u
+CL42 s42 0 10f
+MP43 s43 s42 vdd vdd PM W=8u L=1u
+MN43 s43 s42 0 0 NM W=4u L=1u
+CL43 s43 0 10f
+MP44 s44 s43 vdd vdd PM W=8u L=1u
+MN44 s44 s43 0 0 NM W=4u L=1u
+CL44 s44 0 10f
+MP45 s45 s44 vdd vdd PM W=8u L=1u
+MN45 s45 s44 0 0 NM W=4u L=1u
+CL45 s45 0 10f
+MP46 s46 s45 vdd vdd PM W=8u L=1u
+MN46 s46 s45 0 0 NM W=4u L=1u
+CL46 s46 0 10f
+MP47 s47 s46 vdd vdd PM W=8u L=1u
+MN47 s47 s46 0 0 NM W=4u L=1u
+CL47 s47 0 10f
+MP48 s48 s47 vdd vdd PM W=8u L=1u
+MN48 s48 s47 0 0 NM W=4u L=1u
+CL48 s48 0 10f
+MP49 s49 s48 vdd vdd PM W=8u L=1u
+MN49 s49 s48 0 0 NM W=4u L=1u
+CL49 s49 0 10f
+MP50 s50 s49 vdd vdd PM W=8u L=1u
+MN50 s50 s49 0 0 NM W=4u L=1u
+CL50 s50 0 10f
+.model NM NMOS (LEVEL=1 VTO=0.7 KP=110u GAMMA=0.4 LAMBDA=0.04 PHI=0.7 TOX=20n CGSO=0.2n CGDO=0.2n CBD=5f CBS=5f)
+.model PM PMOS (LEVEL=1 VTO=-0.8 KP=40u GAMMA=0.5 LAMBDA=0.05 PHI=0.7 TOX=20n CGSO=0.2n CGDO=0.2n CBD=10f CBS=10f)
+.tran 0.1n 200n
+.end
