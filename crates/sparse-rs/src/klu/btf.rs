@@ -179,7 +179,6 @@ fn strongcomp(
     // matched row is a nonzero in column j? Walk:
     // From column j, row i = match_col[j]. For each column k with A(i,k) != 0
     // and k != j, edge j -> k.
-    let mut csr_ptr = vec![0usize; n + 1];
     let mut csr_cols: Vec<Vec<usize>> = vec![Vec::new(); n];
     for k in 0..n {
         for p in col_ptr[k]..col_ptr[k + 1] {
@@ -187,7 +186,6 @@ fn strongcomp(
             csr_cols[i].push(k);
         }
     }
-    let _ = csr_ptr;
 
     let mut adj: Vec<Vec<usize>> = vec![Vec::new(); n];
     for j in 0..n {
