@@ -1,0 +1,9 @@
+[L4] Gmin Stepping
+V1 1 0 1
+R1 1 2 1k
+D1 2 3 DMOD
+D2 0 3 DMOD
+R2 3 0 1k
+.model DMOD D (IS=1e-15)
+.op
+.end

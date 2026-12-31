@@ -1,0 +1,9 @@
+[L5] CMOS Inverter
+VDD vdd 0 5
+VIN in 0 0
+M1 out in vdd vdd PMOD W=20u L=1u
+M2 out in 0 0 NMOD W=10u L=1u
+.model NMOD NMOS (LEVEL=1 VTO=0.7 KP=110u)
+.model PMOD PMOS (LEVEL=1 VTO=-0.7 KP=50u)
+.op
+.end

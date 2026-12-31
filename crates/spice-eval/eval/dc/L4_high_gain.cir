@@ -1,0 +1,8 @@
+[L4] High-Gain Amplifier
+VDD vdd 0 5
+VIN in 0 1.5
+RD vdd out 10k
+M1 out in 0 0 NMOD W=50u L=1u
+.model NMOD NMOS (LEVEL=1 VTO=0.7 KP=110u)
+.op
+.end

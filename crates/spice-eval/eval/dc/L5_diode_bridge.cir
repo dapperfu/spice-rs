@@ -1,0 +1,10 @@
+[L5] Diode Bridge
+V1 ac1 0 SIN(0 5 1k)
+D1 ac1 p DMOD
+D2 0 p DMOD
+D3 n ac1 DMOD
+D4 n 0 DMOD
+R1 p n 1k
+.model DMOD D (IS=1e-14)
+.tran 10u 2m
+.end

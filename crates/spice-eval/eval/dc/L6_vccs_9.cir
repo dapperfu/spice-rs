@@ -1,0 +1,7 @@
+[L6] VCCS 9
+V1 in 0 1
+R1 in 0 1k
+G1 out 0 in 0 0.005
+R2 out 0 1k
+.op
+.end

@@ -1,0 +1,7 @@
+[L6] Resistor ladder 5
+V1 1 0 5
+R1 1 2 750
+R2 2 3 850
+R3 3 0 950
+.op
+.end

@@ -1,0 +1,8 @@
+[L6] BSIM3 TRAN 4
+VDD d 0 2.5
+VG g 0 PULSE(0 1.00 0 1n 1n 20n 40n)
+RD d out 5k
+M1 out g 0 0 NMOD W=10u L=0.5u
+.model NMOD NMOS (LEVEL=49 TOX=4n VTH0=0.4 U0=400)
+.tran 1n 40n
+.end

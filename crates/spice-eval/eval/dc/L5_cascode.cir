@@ -1,0 +1,10 @@
+[L5] Cascode
+VDD vdd 0 5
+VIN in 0 1.5
+VB b 0 2.5
+RD vdd out 5k
+M1 mid in 0 0 NMOD W=20u L=1u
+M2 out b mid 0 NMOD W=20u L=1u
+.model NMOD NMOS (LEVEL=1 VTO=0.7 KP=110u)
+.op
+.end

@@ -1,0 +1,5 @@
+[L1] Single Resistor
+V1 1 0 5
+R1 1 0 1k
+.op
+.end

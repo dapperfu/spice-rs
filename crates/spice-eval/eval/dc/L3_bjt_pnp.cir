@@ -1,0 +1,8 @@
+[L3] BJT PNP DC
+VEE e 0 5
+VB b 0 4.3
+RC c 0 1k
+Q1 c b e PNPMOD
+.model PNPMOD PNP (IS=1e-16 BF=80)
+.op
+.end

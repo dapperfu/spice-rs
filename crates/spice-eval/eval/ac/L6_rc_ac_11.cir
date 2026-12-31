@@ -1,0 +1,6 @@
+[L6] RC AC 11
+V1 1 0 AC 1
+R1 1 2 1550
+C1 2 0 1u
+.ac dec 4 10 10k
+.end

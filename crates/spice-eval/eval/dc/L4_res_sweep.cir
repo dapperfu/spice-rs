@@ -1,0 +1,5 @@
+[L4] Resistor Sweep
+V1 1 0 0
+R1 1 0 1k
+.dc V1 0 5 1
+.end

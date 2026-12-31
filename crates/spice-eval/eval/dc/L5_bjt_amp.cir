@@ -1,0 +1,10 @@
+[L5] BJT Amplifier
+VCC vcc 0 12
+VIN in 0 0.7
+RC vcc c 2k
+RB in b 10k
+RE e 0 500
+Q1 c b e NPNMOD
+.model NPNMOD NPN (IS=1e-16 BF=100)
+.op
+.end
