@@ -1,0 +1,7 @@
+[L3] PMOS Level 1 DC
+VDD s 0 5
+VSG s g 2
+M1 0 g s s PMOD W=10u L=1u
+.model PMOD PMOS (LEVEL=1 VTO=-0.7 KP=50u)
+.op
+.end
