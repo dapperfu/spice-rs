@@ -131,6 +131,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sparse-eval"
+version = "0.1.0"
+dependencies = [
+ "sparse-rs",
+]
+
+[[package]]
 name = "sparse-rs"
 version = "0.1.0"
 
