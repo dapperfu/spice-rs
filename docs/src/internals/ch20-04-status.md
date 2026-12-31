@@ -58,8 +58,8 @@ None in the latest run. The suite includes source-stepping and gmin-stepping cir
 | JFET (N/P) | Complete, passing | L3-L6+ |
 | VCVS | Complete, passing | L1, L6+ |
 | VCCS | Complete, passing | L6+ |
-| CCCS | Complete, passing | L6+ |
-| CCVS | Complete, passing | L6+ |
+| CCCS | Present in the engine | Not in this 226-circuit suite |
+| CCVS | Present in the engine | Not in this 226-circuit suite |
 | Transmission Line | Complete, passing | L6+ |
 
 ## Analysis type coverage
