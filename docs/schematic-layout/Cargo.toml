@@ -1,5 +1,3 @@
-[workspace]
-
 [package]
 name = "schematic-layout"
 version = "0.1.0"
