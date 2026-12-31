@@ -2,8 +2,8 @@
 name = "sparse-rs"
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
-description = "Sparse matrix solver: Markowitz (Sparse 1.3) backend for spice-rs"
+license = "MIT AND LGPL-2.1-or-later"
+description = "Sparse matrix solver: Markowitz (Sparse 1.3) and KLU backends for spice-rs"
 
 [lib]
 path = "src/lib.rs"
