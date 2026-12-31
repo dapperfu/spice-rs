@@ -1,0 +1,7 @@
+[L1] 3-Resistor Divider
+V1 top 0 12
+R1 top a 1k
+R2 a b 2k
+R3 b 0 3k
+.op
+.end
