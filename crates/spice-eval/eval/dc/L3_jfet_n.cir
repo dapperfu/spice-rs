@@ -1,0 +1,7 @@
+[L3] JFET N-Channel DC
+VDD d 0 5
+VGS g 0 -0.5
+J1 d g 0 JMOD
+.model JMOD NJF (VTO=-2 BETA=1e-3)
+.op
+.end
