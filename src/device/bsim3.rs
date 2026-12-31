@@ -1949,12 +1949,16 @@ fn bsim3_load(
     // else: line850 — gc**/ceqq* remain zero (initialized above)
 
     // Current sources
+    /*
+     * Purpose: Stamp the same signed Gm and Gmbs that the RHS uses.
+     * Rationale: b3ld.c negates both in reverse mode. Stamping the unsigned device values made the matrix and RHS disagree, so Newton converged to a wrong point whenever Vds < 0.
+     * Reference: ngspice/src/spicelib/devices/bsim3/b3ld.c, line900
+     */
+    let (gm, gmbs) = if dev.mode >= 0 { (dev.gm, dev.gmbs) } else { (-dev.gm, -dev.gmbs) };
     let (fwd_sum, rev_sum, cdreq, mut ceqbd, mut ceqbs);
     let (gbbdp, gbbsp, gbdpg, gbdpdp, gbdpb, gbdpsp, gbspg, gbspdp, gbspb, gbspsp);
 
     if dev.mode >= 0 {
-        let gm = dev.gm;
-        let gmbs = dev.gmbs;
         fwd_sum = gm + gmbs;
         rev_sum = 0.0;
         cdreq = mos_type * (cdrain - dev.gds * vds - gm * vgs - gmbs * vbs);
@@ -1966,8 +1970,6 @@ fn bsim3_load(
         gbdpsp = -(gbdpg + gbdpdp + gbdpb);
         gbspg = 0.0; gbspdp = 0.0; gbspb = 0.0; gbspsp = 0.0;
     } else {
-        let gm = -dev.gm;
-        let gmbs = -dev.gmbs;
         fwd_sum = 0.0;
         rev_sum = -(gm + gmbs);
         cdreq = -mos_type * (cdrain + dev.gds * vds + gm * vgd + gmbs * vbd);
@@ -2023,14 +2025,14 @@ fn bsim3_load(
     mna.stamp(b, dp, m * (gcbdb - dev.gbd + gbbdp));
     mna.stamp(b, sp, m * (gcbsb - dev.gbs + gbbsp));
     mna.stamp(dp, d, -m * dev.drain_conductance);
-    mna.stamp(dp, g, m * (dev.gm + gcdgb + dxpart * ggtg + t1 * ddxpart_dvg + gbdpg));
-    mna.stamp(dp, b, -m * (dev.gbd - dev.gmbs + gcdgb + gcddb + gcdsb
+    mna.stamp(dp, g, m * (gm + gcdgb + dxpart * ggtg + t1 * ddxpart_dvg + gbdpg));
+    mna.stamp(dp, b, -m * (dev.gbd - gmbs + gcdgb + gcddb + gcdsb
                             - dxpart * ggtb - t1 * ddxpart_dvb - gbdpb));
     mna.stamp(dp, sp, -m * (dev.gds + fwd_sum - gcdsb
                              - dxpart * ggts - t1 * ddxpart_dvs - gbdpsp));
-    mna.stamp(sp, g, m * (gcsgb - dev.gm + sxpart * ggtg + t1 * dsxpart_dvg + gbspg));
+    mna.stamp(sp, g, m * (gcsgb - gm + sxpart * ggtg + t1 * dsxpart_dvg + gbspg));
     mna.stamp(sp, s, -m * dev.source_conductance);
-    mna.stamp(sp, b, -m * (dev.gbs + dev.gmbs + gcsgb + gcsdb + gcssb
+    mna.stamp(sp, b, -m * (dev.gbs + gmbs + gcsgb + gcsdb + gcssb
                             - sxpart * ggtb - t1 * dsxpart_dvb - gbspb));
     mna.stamp(sp, dp, -m * (dev.gds + rev_sum - gcsdb
                              - sxpart * ggtd - t1 * dsxpart_dvd - gbspdp));
