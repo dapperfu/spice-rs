@@ -203,6 +203,15 @@ fn analysis_directive(analysis: &Value) -> String {
     ".op".into()
 }
 
+fn source_name_matches(line_name: &str, refdes: &str) -> bool {
+    if line_name.eq_ignore_ascii_case(refdes) {
+        return true;
+    }
+    let ln = line_name.to_ascii_lowercase();
+    let rd = refdes.to_ascii_lowercase();
+    ln.trim_start_matches('v') == rd.trim_start_matches('v')
+}
+
 fn apply_builder_sources(netlist: &str, sources: &HashMap<String, Value>) -> String {
     if sources.is_empty() {
         return netlist.to_string();
@@ -211,10 +220,8 @@ fn apply_builder_sources(netlist: &str, sources: &HashMap<String, Value>) -> Str
     for line in netlist.lines() {
         let mut replaced = false;
         for (refdes, spec) in sources {
-            let prefix = format!("{refdes} ");
-            if line.starts_with(&prefix) || line.to_ascii_uppercase().starts_with(&refdes.to_ascii_uppercase())
-                && line.split_whitespace().next() == Some(refdes.as_str())
-            {
+            let line_name = line.split_whitespace().next().unwrap_or("");
+            if source_name_matches(line_name, refdes) {
                 let parts: Vec<&str> = line.split_whitespace().collect();
                 if parts.len() >= 3 {
                     let wave = if let Some(dc) = spec.get("dc") {
@@ -281,6 +288,81 @@ fn apply_ic(netlist: &str, ic: &HashMap<String, f64>) -> String {
     }
     text.push_str(".end\n");
     text
+}
+
+fn parse_eng(text: &str) -> f64 {
+    let s = text.trim();
+    let lower = s.to_ascii_lowercase();
+    let suffixes = [
+        ("meg", 1e6),
+        ("t", 1e12),
+        ("g", 1e9),
+        ("k", 1e3),
+        ("m", 1e-3),
+        ("u", 1e-6),
+        ("n", 1e-9),
+        ("p", 1e-12),
+        ("f", 1e-15),
+    ];
+    for (suf, mult) in suffixes {
+        if lower.ends_with(suf) {
+            return s[..s.len() - suf.len()].parse::<f64>().unwrap_or(0.0) * mult;
+        }
+    }
+    s.parse().unwrap_or(0.0)
+}
+
+fn node_voltage(result: &Value, net: &str) -> f64 {
+    let key = net.to_ascii_lowercase();
+    if let Some(nodes) = result.get("nodes").and_then(|v| v.as_object()) {
+        if let Some(v) = nodes.get(net).or_else(|| nodes.get(&key)).and_then(|v| v.as_f64()) {
+            return v;
+        }
+    }
+    if let Some(signals) = result.get("signals").and_then(|v| v.as_object()) {
+        let name = format!("v({key})");
+        if let Some(arr) = signals.get(&name).and_then(|v| v.as_array()) {
+            return arr.last().and_then(|v| v.as_f64()).unwrap_or(0.0);
+        }
+    }
+    0.0
+}
+
+fn builder_measures(circuit: &kdl::KdlCircuit, requested: &[Value], result: &Value) -> Vec<Value> {
+    if requested.is_empty() {
+        return measures_from_nodes(
+            circuit,
+            result.get("nodes").and_then(|v| v.as_object()).unwrap_or(&Map::new()),
+        );
+    }
+    let mut out = Vec::new();
+    for m in requested {
+        let label = m.get("label").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let kind = m.get("kind").and_then(|v| v.as_str()).unwrap_or("voltage");
+        if kind == "voltage" {
+            let net = m.get("net").and_then(|v| v.as_str()).unwrap_or("");
+            out.push(json!({"label": label, "value": node_voltage(result, net), "unit": "V", "kind": "voltage"}));
+        } else if kind == "current" {
+            let comp_name = m.get("component").and_then(|v| v.as_str()).unwrap_or("");
+            let mut current = 0.0;
+            if let Some(comp) = circuit.comps.iter().find(|c| c.name.eq_ignore_ascii_case(comp_name)) {
+                if comp.kind == "resistor" {
+                    let r = parse_eng(comp.value.as_deref().unwrap_or("1"));
+                    let a = comp.ports.iter().find(|(p, _)| p == "1").map(|(_, n)| n.as_str()).unwrap_or("0");
+                    let b = comp.ports.iter().find(|(p, _)| p == "2").map(|(_, n)| n.as_str()).unwrap_or("0");
+                    let va = if a.eq_ignore_ascii_case("gnd") { 0.0 } else { node_voltage(result, a) };
+                    let vb = if b.eq_ignore_ascii_case("gnd") { 0.0 } else { node_voltage(result, b) };
+                    if r != 0.0 {
+                        current = (va - vb) / r;
+                    }
+                }
+            }
+            out.push(json!({"label": label, "value": current, "unit": "A", "kind": "current"}));
+        } else {
+            out.push(json!({"label": label, "value": 0.0, "unit": "", "kind": kind}));
+        }
+    }
+    out
 }
 
 #[wasm_bindgen]
@@ -381,10 +463,7 @@ impl SimulationEngine {
             result["svg"] = json!(schematic_layout::netlist_to_svg(&netlist));
         }
         result["netlist"] = json!(netlist);
-        if !cfg.measures.is_empty() {
-            result["requested_measures"] = json!(cfg.measures);
-        }
-        let _ = circuit;
+        result["measures"] = json!(builder_measures(&circuit, &cfg.measures, &result));
         Ok(result.to_string())
     }
 }
