@@ -11,17 +11,17 @@ unsafe extern "C" {
     fn scalbn(x: f64, n: i32) -> f64;
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn ferrite_c_pow(base: f64, exponent: f64) -> f64 {
     unsafe { pow(base, exponent) }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn ferrite_c_logb(x: f64) -> f64 {
     unsafe { logb(x) }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn ferrite_c_scalbn(x: f64, n: i32) -> f64 {
     unsafe { scalbn(x, n) }
 }
