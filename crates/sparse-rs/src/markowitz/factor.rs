@@ -82,6 +82,7 @@ impl MarkowitzMatrix {
                 return Err(FactorError::Singular);
             }
             self.exchange_rows_and_cols(pivot, s);
+            self.recompute_markowitz_prod(s);
             let pivot = self.diag[s];
             if pivot == NONE {
                 self.error_singular = true;
@@ -278,6 +279,19 @@ impl MarkowitzMatrix {
 
     fn refresh_diag(&mut self, i: usize) {
         self.diag[i] = self.find_or_create_in_col(i as i32, i as i32, false, false);
+    }
+
+    fn recompute_markowitz_prod(&mut self, step: usize) {
+        self.singletons = 0;
+        for i in step..=self.size {
+            if i < self.markowitz_prod.len() {
+                let product = self.markowitz_row[i] as i64 * self.markowitz_col[i] as i64;
+                self.markowitz_prod[i] = product;
+                if product == 0 {
+                    self.singletons += 1;
+                }
+            }
+        }
     }
 
     fn row_exchange(&mut self, mut row1: usize, mut row2: usize) {
