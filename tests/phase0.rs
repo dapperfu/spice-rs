@@ -23,7 +23,7 @@ fn single_resistor_dc_op() {
     circuit.add_device(Box::new(VoltageSource::new("V1", n1, gnd, v1_branch, 5.0)));
 
     // R1: 1kΩ from node 1 to ground
-    circuit.add_device(Box::new(Resistor::new("R1", n1, gnd, 1000.0)));
+    circuit.add_device(Box::new(Resistor::new("R1", n1, gnd, 1000.0, None)));
 
     // Setup
     circuit.setup();
@@ -65,8 +65,8 @@ fn resistor_divider_dc_op() {
 
     let v1_branch = circuit.branch("v1#branch");
     circuit.add_device(Box::new(VoltageSource::new("V1", n_top, gnd, v1_branch, 10.0)));
-    circuit.add_device(Box::new(Resistor::new("R1", n_top, n_mid, 1000.0)));
-    circuit.add_device(Box::new(Resistor::new("R2", n_mid, gnd, 1000.0)));
+    circuit.add_device(Box::new(Resistor::new("R1", n_top, n_mid, 1000.0, None)));
+    circuit.add_device(Box::new(Resistor::new("R2", n_mid, gnd, 1000.0, None)));
 
     circuit.setup();
     let config = SimConfig::default();
@@ -108,9 +108,9 @@ fn three_resistor_network() {
 
     let v1_br = circuit.branch("v1#branch");
     circuit.add_device(Box::new(VoltageSource::new("V1", n_top, gnd, v1_br, 12.0)));
-    circuit.add_device(Box::new(Resistor::new("R1", n_top, n_a, 1000.0)));
-    circuit.add_device(Box::new(Resistor::new("R2", n_a, n_b, 2000.0)));
-    circuit.add_device(Box::new(Resistor::new("R3", n_b, gnd, 3000.0)));
+    circuit.add_device(Box::new(Resistor::new("R1", n_top, n_a, 1000.0, None)));
+    circuit.add_device(Box::new(Resistor::new("R2", n_a, n_b, 2000.0, None)));
+    circuit.add_device(Box::new(Resistor::new("R3", n_b, gnd, 3000.0, None)));
 
     circuit.setup();
     let config = SimConfig::default();
