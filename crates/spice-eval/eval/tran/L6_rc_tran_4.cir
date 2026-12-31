@@ -1,0 +1,6 @@
+[L6] RC tran 4
+V1 1 0 PULSE(0 5 0 1n 1n 20u 40u)
+R1 1 2 1400
+C1 2 0 1u
+.tran 1u 40u
+.end
