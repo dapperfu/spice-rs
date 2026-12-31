@@ -1,0 +1,70 @@
+* BSIM3 8-bit ripple-carry adder
+.subckt fa a b ci s co vdd
+MP1 n1 a vdd vdd PM W=2u L=0.18u
+MP2 n1 b vdd vdd PM W=2u L=0.18u
+MP3 cb ci n1 vdd PM W=2u L=0.18u
+MP4 n2 a vdd vdd PM W=2u L=0.18u
+MP5 cb b n2 vdd PM W=2u L=0.18u
+MN1 n3 a 0 0 NM W=1u L=0.18u
+MN2 n3 b 0 0 NM W=1u L=0.18u
+MN3 cb ci n3 0 NM W=1u L=0.18u
+MN4 n4 a 0 0 NM W=1u L=0.18u
+MN5 cb b n4 0 NM W=1u L=0.18u
+MP6 n5 a vdd vdd PM W=2u L=0.18u
+MP7 n5 b vdd vdd PM W=2u L=0.18u
+MP8 n5 ci vdd vdd PM W=2u L=0.18u
+MP9 sb cb n5 vdd PM W=2u L=0.18u
+MP10 n6 a vdd vdd PM W=3u L=0.18u
+MP11 n7 b n6 vdd PM W=3u L=0.18u
+MP12 sb ci n7 vdd PM W=3u L=0.18u
+MN6 n8 a 0 0 NM W=1u L=0.18u
+MN7 n8 b 0 0 NM W=1u L=0.18u
+MN8 n8 ci 0 0 NM W=1u L=0.18u
+MN9 sb cb n8 0 NM W=1u L=0.18u
+MN10 n9 a 0 0 NM W=1.5u L=0.18u
+MN11 n10 b n9 0 NM W=1.5u L=0.18u
+MN12 sb ci n10 0 NM W=1.5u L=0.18u
+MP13 co cb vdd vdd PM W=2u L=0.18u
+MN13 co cb 0 0 NM W=1u L=0.18u
+MP14 s sb vdd vdd PM W=2u L=0.18u
+MN14 s sb 0 0 NM W=1u L=0.18u
+.ends fa
+VDD vdd 0 1.8
+VC c0 0 0
+VA0 a0 0 PULSE(0 1.8 0.5n 50p 50p 2n 4n)
+VA1 a1 0 0
+VA2 a2 0 0
+VA3 a3 0 0
+VA4 a4 0 0
+VA5 a5 0 0
+VA6 a6 0 0
+VA7 a7 0 0
+VB0 b0 0 1.8
+VB1 b1 0 1.8
+VB2 b2 0 1.8
+VB3 b3 0 1.8
+VB4 b4 0 1.8
+VB5 b5 0 1.8
+VB6 b6 0 1.8
+VB7 b7 0 1.8
+XFA0 a0 b0 c0 s0 c1 vdd fa
+CS0 s0 0 5f
+XFA1 a1 b1 c1 s1 c2 vdd fa
+CS1 s1 0 5f
+XFA2 a2 b2 c2 s2 c3 vdd fa
+CS2 s2 0 5f
+XFA3 a3 b3 c3 s3 c4 vdd fa
+CS3 s3 0 5f
+XFA4 a4 b4 c4 s4 c5 vdd fa
+CS4 s4 0 5f
+XFA5 a5 b5 c5 s5 c6 vdd fa
+CS5 s5 0 5f
+XFA6 a6 b6 c6 s6 c7 vdd fa
+CS6 s6 0 5f
+XFA7 a7 b7 c7 s7 c8 vdd fa
+CS7 s7 0 5f
+CO c8 0 5f
+.model NM NMOS (LEVEL=49 VERSION=3.3.0 TNOM=27 TOX=4.1n XJ=0.1u NCH=2.35e17 K1=0.58 K2=0.003 K3=80 W0=2.5u NLX=0.174u DVT0=1.3 DVT1=0.4 DVT2=0.03 UA=-1.4n UB=2.3e-18 UC=5.1e-11 VSAT=1.0e5 A0=1.9 AGS=0.42 KETA=-0.012 RDSW=105 PRWG=0.5 PRWB=-0.2 VOFF=-0.09 NFACTOR=2.3 ETA0=3.1m ETAB=9.7u DSUB=0.017 PCLM=0.73 PDIBLC1=0.18 PDIBLC2=2.2m DROUT=0.73 DELTA=0.01 CGDO=0.78n CGSO=0.78n CGBO=1p CJ=0.96m PB=0.8 MJ=0.38 CJSW=0.26n PBSW=0.8 MJSW=0.1 VTH0=0.37 U0=280)
+.model PM PMOS (LEVEL=49 VERSION=3.3.0 TNOM=27 TOX=4.1n XJ=0.1u NCH=2.35e17 K1=0.58 K2=0.003 K3=80 W0=2.5u NLX=0.174u DVT0=1.3 DVT1=0.4 DVT2=0.03 UA=-1.4n UB=2.3e-18 UC=5.1e-11 VSAT=1.0e5 A0=1.9 AGS=0.42 KETA=-0.012 RDSW=105 PRWG=0.5 PRWB=-0.2 VOFF=-0.09 NFACTOR=2.3 ETA0=3.1m ETAB=9.7u DSUB=0.017 PCLM=0.73 PDIBLC1=0.18 PDIBLC2=2.2m DROUT=0.73 DELTA=0.01 CGDO=0.78n CGSO=0.78n CGBO=1p CJ=0.96m PB=0.8 MJ=0.38 CJSW=0.26n PBSW=0.8 MJSW=0.1 VTH0=-0.39 U0=115)
+.tran 20p 8n
+.end
