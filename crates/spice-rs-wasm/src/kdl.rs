@@ -140,8 +140,7 @@ impl<'a> Parser<'a> {
         loop {
             self.skip_ws();
             match self.peek() {
-                None | Some('}') | Some('\n') => break,
-                Some('{') => break,
+                None | Some('}') | Some('{') => break,
                 Some(_) => {
                     // property if ident followed by '='
                     let save = self.i;
