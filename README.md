@@ -14,9 +14,9 @@ The answer: yes, but only with rigorous evaluation infrastructure. The LLM reads
 
 ## Status
 
-- **199 / 226** validation circuits passing against ngspice (abs=0.01, rel=0.01)
-- **176** of those are bit-identical to ngspice output
-- Covers: resistors, capacitors, inductors, diodes, MOSFETs (Level 1/2/3, BSIM3), BJTs, JFETs, coupled inductors, transmission lines, all source types
+- **226 / 226** validation circuits passing against ngspice 45.2 (abs=0.01, rel=0.01)
+- **33** of those are bit-identical to ngspice output
+- Covers: resistors, capacitors, inductors, diodes, MOSFETs (Level 1/2/3, BSIM3, BSIM4), BJTs, JFETs, coupled inductors, transmission lines, all source types
 - Analysis modes: `.OP`, `.TRAN`, `.DC`, `.AC`, `.TF`, `.SENS`, `.PZ`
 
 ## Documentation
