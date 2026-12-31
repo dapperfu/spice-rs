@@ -100,9 +100,10 @@ pub fn factor(mat: &CscMatrix, q: &[usize]) -> Result<NumericLu, KluError> {
             let j = work_j[head];
             head += 1;
             for &row in &l_rows[j] {
-                if pinv[row] != usize::MAX && pinv[row] < k && !seen_j[pinv[row]] {
-                    seen_j[pinv[row]] = true;
-                    work_j.push(pinv[row]);
+                let pj: usize = pinv[row];
+                if pj != usize::MAX && pj < k && !seen_j[pj] {
+                    seen_j[pj] = true;
+                    work_j.push(pj);
                 }
             }
         }
