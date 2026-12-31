@@ -11,13 +11,13 @@ from pathlib import Path
 
 # Purpose: Produce circuits large enough that engine time dominates startup time.
 # Rationale: The eval suite circuits have a handful of nodes and finish in microseconds.
-# Constraints: No BSIM4 transient deck, because spice-rs does not integrate BSIM4 charge.
+# Constraints: Junction capacitance is set with CBD/CBS, because spice-rs ignores AD, AS, PD and PS. No BSIM4 transient deck, because spice-rs does not integrate BSIM4 charge.
 # Reference: plans/20261231_185018_ngspice-benchmarks-and-acceleration.md
 OUT = Path(__file__).resolve().parent / "circuits"
 
 MOS1 = """\
-.model NM NMOS (LEVEL=1 VTO=0.7 KP=110u GAMMA=0.4 LAMBDA=0.04 PHI=0.7 TOX=20n CGSO=0.2n CGDO=0.2n CJ=0.3m CJSW=0.3n)
-.model PM PMOS (LEVEL=1 VTO=-0.8 KP=40u GAMMA=0.5 LAMBDA=0.05 PHI=0.7 TOX=20n CGSO=0.2n CGDO=0.2n CJ=0.5m CJSW=0.35n)"""
+.model NM NMOS (LEVEL=1 VTO=0.7 KP=110u GAMMA=0.4 LAMBDA=0.04 PHI=0.7 TOX=20n CGSO=0.2n CGDO=0.2n CBD=5f CBS=5f)
+.model PM PMOS (LEVEL=1 VTO=-0.8 KP=40u GAMMA=0.5 LAMBDA=0.05 PHI=0.7 TOX=20n CGSO=0.2n CGDO=0.2n CBD=10f CBS=10f)"""
 
 _BSIM3 = (
     "LEVEL=49 VERSION=3.3.0 TNOM=27 TOX=4.1n XJ=0.1u NCH=2.35e17 K1=0.58 K2=0.003 K3=80 "
@@ -144,15 +144,15 @@ def ring_oscillator(stages: int) -> list[str]:
     lines = ["VDD vdd 0 5", "VEN en 0 PULSE(0 5 1n 0.1n 0.1n 1u 2u)"]
     # Stage 0 is a NAND so the ring starts from a defined DC state.
     lines += [
-        f"MPA s0 s{stages - 1} vdd vdd PM W=8u L=1u AD=16p AS=16p PD=12u PS=12u",
-        "MPB s0 en vdd vdd PM W=8u L=1u AD=16p AS=16p PD=12u PS=12u",
-        f"MNA s0 s{stages - 1} mid 0 NM W=8u L=1u AD=16p AS=16p PD=12u PS=12u",
-        "MNB mid en 0 0 NM W=8u L=1u AD=16p AS=16p PD=12u PS=12u",
+        f"MPA s0 s{stages - 1} vdd vdd PM W=8u L=1u",
+        "MPB s0 en vdd vdd PM W=8u L=1u",
+        f"MNA s0 s{stages - 1} mid 0 NM W=8u L=1u",
+        "MNB mid en 0 0 NM W=8u L=1u",
     ]
     for i in range(1, stages):
         lines += [
-            f"MP{i} s{i} s{i - 1} vdd vdd PM W=8u L=1u AD=16p AS=16p PD=12u PS=12u",
-            f"MN{i} s{i} s{i - 1} 0 0 NM W=4u L=1u AD=8p AS=8p PD=8u PS=8u",
+            f"MP{i} s{i} s{i - 1} vdd vdd PM W=8u L=1u",
+            f"MN{i} s{i} s{i - 1} 0 0 NM W=4u L=1u",
             f"CL{i} s{i} 0 10f",
         ]
     return lines + [MOS1]
