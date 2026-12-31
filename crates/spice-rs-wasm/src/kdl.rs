@@ -197,12 +197,12 @@ impl<'a> Parser<'a> {
 }
 
 #[derive(Clone, Debug)]
-struct KdlNode {
-    name: String,
-    ground: bool,
-    rail: bool,
-    voltage: Option<String>,
-    label: Option<String>,
+pub struct KdlNode {
+    pub name: String,
+    pub ground: bool,
+    pub rail: bool,
+    pub voltage: Option<String>,
+    pub label: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -218,7 +218,7 @@ struct KdlComp {
 #[derive(Clone, Debug)]
 pub struct KdlCircuit {
     pub title: String,
-    nodes: Vec<KdlNode>,
+    pub nodes: Vec<KdlNode>,
     comps: Vec<KdlComp>,
 }
 
