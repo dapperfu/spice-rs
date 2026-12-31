@@ -1,0 +1,7 @@
+[L2] RLC Series Resonance
+V1 1 0 AC 1
+R1 1 2 10
+L1 2 3 1m
+C1 3 0 1u
+.ac dec 5 100 100k
+.end
