@@ -8,7 +8,7 @@ any simulation result.
 
 - [x] Save this plan to `plans/`
 - [x] Generate the benchmark circuits under `benchmarks/circuits/`
-- [ ] Add the `benchmarks` runner: timing, step counts, waveform agreement
+- [x] Add the `benchmarks` runner: timing, step counts, waveform agreement
 - [ ] Record the baseline against ngspice (Sparse 1.3 and KLU)
 - [ ] Profile spice-rs on the suite
 - [ ] Remove the measured hot spots

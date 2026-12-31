@@ -1,6 +1,7 @@
 [workspace]
 members = [
     ".",
+    "benchmarks",
     "crates/sparse-rs",
     "crates/sparse-eval",
     "crates/spice-eval",
