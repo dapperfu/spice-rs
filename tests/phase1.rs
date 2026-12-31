@@ -22,7 +22,7 @@ fn rc_charging_transient() {
 
     let v1_br = circuit.branch("v1#branch");
     circuit.add_device(Box::new(VoltageSource::new("V1", n_top, gnd, v1_br, 5.0)));
-    circuit.add_device(Box::new(Resistor::new("R1", n_top, n_mid, 1000.0)));
+    circuit.add_device(Box::new(Resistor::new("R1", n_top, n_mid, 1000.0, None)));
     circuit.add_device(Box::new(Capacitor::new("C1", n_mid, gnd, 1e-6)));
 
     circuit.setup();
@@ -80,7 +80,7 @@ fn rl_charging_transient() {
     let l1_br = circuit.branch("l1#branch");
 
     circuit.add_device(Box::new(VoltageSource::new("V1", n_top, gnd, v1_br, 10.0)));
-    circuit.add_device(Box::new(Resistor::new("R1", n_top, n_mid, 100.0)));
+    circuit.add_device(Box::new(Resistor::new("R1", n_top, n_mid, 100.0, None)));
     circuit.add_device(Box::new(Inductor::new("L1", n_mid, gnd, l1_br, 10e-3)));
 
     circuit.setup();
@@ -122,7 +122,7 @@ fn capacitor_dc_open_circuit() {
 
     let v1_br = circuit.branch("v1#branch");
     circuit.add_device(Box::new(VoltageSource::new("V1", n_top, gnd, v1_br, 5.0)));
-    circuit.add_device(Box::new(Resistor::new("R1", n_top, n_mid, 1000.0)));
+    circuit.add_device(Box::new(Resistor::new("R1", n_top, n_mid, 1000.0, None)));
     circuit.add_device(Box::new(Capacitor::new("C1", n_mid, gnd, 1e-6)));
 
     circuit.setup();
