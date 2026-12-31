@@ -60,7 +60,7 @@ impl<'a> Parser<'a> {
 
     fn skip_ws(&mut self) {
         loop {
-            while matches!(self.peek(), Some(c) if c.is_whitespace()) {
+            while matches!(self.peek(), Some(c) if c.is_whitespace() || c == ';') {
                 self.bump();
             }
             if self.src[self.i..].starts_with("//") {
@@ -76,7 +76,7 @@ impl<'a> Parser<'a> {
     }
 
     fn skip_inline_ws(&mut self) {
-        while matches!(self.peek(), Some(' ' | '\t' | '\r')) {
+        while matches!(self.peek(), Some(' ' | '\t' | '\r' | ';')) {
             self.bump();
         }
     }
@@ -251,10 +251,13 @@ fn walk_collect(node: &Node, circuit: &mut KdlCircuit) {
                 .first()
                 .map(|v| v.as_text())
                 .unwrap_or_else(|| "unnamed".into());
+            let role = node.props.get("role").map(|v| v.as_text()).unwrap_or_default();
             circuit.nodes.push(KdlNode {
                 name,
-                ground: node.props.get("ground").map(|v| v.as_bool()).unwrap_or(false),
-                rail: node.props.get("rail").map(|v| v.as_bool()).unwrap_or(false),
+                ground: node.props.get("ground").map(|v| v.as_bool()).unwrap_or(false)
+                    || role.eq_ignore_ascii_case("ground"),
+                rail: node.props.get("rail").map(|v| v.as_bool()).unwrap_or(false)
+                    || role.eq_ignore_ascii_case("supply"),
                 voltage: node.props.get("voltage").map(|v| v.as_text()),
                 label: node.props.get("label").map(|v| v.as_text()),
             });
@@ -613,6 +616,25 @@ mod tests {
         let netlist = kdl_to_spice_netlist(&circuit, ".op");
         assert!(netlist.contains("R1"));
         assert!(netlist.contains("Vvin"));
+    }
+
+    #[test]
+    fn parses_docs_observable_divider() {
+        let src = r#"circuit "Voltage Divider" {
+    group "divider" {
+        component "R1" type="resistor" { value "1k"; port "1" net="vin"; port "2" net="vmid"; place col=0 row=0 }
+        component "R2" type="resistor" { value "1k"; port "1" net="vmid"; port "2" net="gnd"; place col=0 row=2 }
+    }
+    node "vin" role="supply" voltage="10" label="VDD"
+    node "gnd" role="ground"
+    node "vmid" label="Vmid"
+}"#;
+        let circuit = parse_kdl(src).expect("parse");
+        assert_eq!(circuit.comps.len(), 2);
+        assert!(circuit.nodes.iter().any(|n| n.name == "vin" && n.rail));
+        let netlist = kdl_to_spice_netlist(&circuit, ".op");
+        assert!(netlist.contains("R1 vin vmid 1k"));
+        assert!(netlist.contains("Vvin vin 0 DC 10"));
     }
 }
 
