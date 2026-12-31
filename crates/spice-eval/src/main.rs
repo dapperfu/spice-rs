@@ -106,33 +106,10 @@ fn inject_ngspice_deck(netlist: &str, names: &[String], analysis: &Analysis) -> 
         body.push('\n');
     }
     body.push_str(".control\nset noaskquit\nset nobreak\n");
+    let _ = names;
     match analysis {
         Analysis::Op => {
             body.push_str("op\nprint all\n");
-        }
-        Analysis::Tran { .. } => {
-            body.push_str("run\nprint");
-            for n in names {
-                body.push(' ');
-                body.push_str(n);
-            }
-            body.push('\n');
-        }
-        Analysis::DcSweep { .. } => {
-            body.push_str("run\nprint");
-            for n in names {
-                body.push(' ');
-                body.push_str(n);
-            }
-            body.push('\n');
-        }
-        Analysis::Ac { .. } => {
-            body.push_str("run\nprint");
-            for n in names {
-                body.push(' ');
-                body.push_str(n);
-            }
-            body.push('\n');
         }
         _ => {
             body.push_str("run\nprint all\n");
@@ -229,76 +206,129 @@ fn normalize_name(name: &str) -> String {
     n
 }
 
-fn parse_print_table(text: &str) -> (Vec<String>, Vec<Vec<f64>>) {
-    let mut headers: Vec<String> = Vec::new();
-    let mut rows: Vec<Vec<f64>> = Vec::new();
-    let mut in_table = false;
+fn skip_table_header(name: &str) -> bool {
+    matches!(
+        name,
+        "time" | "frequency" | "v-sweep" | "i-sweep" | "index" | "temp-sweep"
+    )
+}
+
+fn parse_row_values(line: &str) -> Option<(usize, Vec<(f64, Option<f64>)>)> {
+    let tokens: Vec<&str> = line.split_whitespace().collect();
+    if tokens.is_empty() {
+        return None;
+    }
+    let index = tokens[0].parse::<usize>().ok()?;
+    let mut values = Vec::new();
+    let mut i = 1;
+    while i < tokens.len() {
+        let tok = tokens[i].trim_end_matches(',');
+        let Ok(re) = tok.parse::<f64>() else {
+            i += 1;
+            continue;
+        };
+        let mut im = None;
+        if tokens[i].ends_with(',') && i + 1 < tokens.len() {
+            if let Ok(v) = tokens[i + 1].trim_end_matches(',').parse::<f64>() {
+                im = Some(v);
+                i += 1;
+            }
+        }
+        values.push((re, im));
+        i += 1;
+    }
+    Some((index, values))
+}
+
+fn parse_print_tables(text: &str) -> HashMap<String, f64> {
+    struct Table {
+        headers: Vec<String>,
+        last_index: usize,
+        last_vals: Vec<(f64, Option<f64>)>,
+    }
+    let mut tables: Vec<Table> = Vec::new();
+    let mut current: Option<usize> = None;
     for line in text.lines() {
         let t = line.trim();
         if t.starts_with("Index") {
-            headers = t
-                .split_whitespace()
-                .skip(1)
-                .map(|s| normalize_name(s))
-                .collect();
-            in_table = true;
+            let headers: Vec<String> = t.split_whitespace().skip(1).map(|s| s.to_string()).collect();
+            if let Some(i) = tables.iter().position(|tb| tb.headers == headers) {
+                current = Some(i);
+            } else {
+                tables.push(Table {
+                    headers,
+                    last_index: 0,
+                    last_vals: Vec::new(),
+                });
+                current = Some(tables.len() - 1);
+            }
             continue;
         }
-        if !in_table {
+        if t.starts_with("---") || t.is_empty() || t.starts_with("Total ") || t.starts_with("Note:") {
             continue;
         }
-        if t.starts_with("---") || t.is_empty() {
-            continue;
+        let Some(table_idx) = current else { continue };
+        let Some((index, values)) = parse_row_values(t) else { continue };
+        let table = &mut tables[table_idx];
+        if table.last_vals.is_empty() || index >= table.last_index {
+            table.last_index = index;
+            table.last_vals = values;
         }
-        if t.starts_with("Total ") || t.starts_with("Note:") {
-            in_table = false;
-            continue;
-        }
-        let mut nums = Vec::new();
-        for tok in t.split_whitespace() {
-            let tok = tok.trim_end_matches(',');
-            if tok.parse::<usize>().is_ok() && nums.is_empty() {
+    }
+    let mut map = HashMap::new();
+    for table in tables {
+        for (header, (re, im)) in table.headers.iter().zip(table.last_vals.iter()) {
+            let key = normalize_name(header);
+            if skip_table_header(&key) {
                 continue;
             }
-            if let Ok(v) = tok.parse::<f64>() {
-                nums.push(v);
+            map.insert(key.clone(), *re);
+            if let Some(imag) = im {
+                map.insert(format!("{key}-imag"), *imag);
             }
         }
-        if !nums.is_empty() {
-            rows.push(nums);
-        }
     }
-    (headers, rows)
+    map
 }
 
-fn last_point_map(headers: &[String], rows: &[Vec<f64>]) -> HashMap<String, f64> {
-    let mut map = HashMap::new();
-    let Some(last) = rows.last() else { return map };
-    // headers[0] is usually time/frequency/sweep; remaining align with last[1..]
-    // print tables: Index, time, v(1), v(2) -> nums after skipping index
-    if headers.is_empty() {
-        return map;
+fn remap_ngspice_names(
+    raw: HashMap<String, f64>,
+    parsed: &spice_rs::parser::ParseResult,
+) -> HashMap<String, f64> {
+    let mut voltage = std::collections::HashSet::new();
+    let mut current = std::collections::HashSet::new();
+    for (i, node) in parsed.circuit.nodes.iter().enumerate() {
+        if i == 0 {
+            continue;
+        }
+        let name = node.name.to_lowercase();
+        if node.node_type == spice_rs::node::NodeType::Voltage {
+            voltage.insert(name);
+        } else {
+            current.insert(name);
+        }
     }
-    // last row values correspond to headers in order
-    let offset = if last.len() == headers.len() {
-        0
-    } else if last.len() == headers.len() + 0 {
-        0
-    } else {
-        0
-    };
-    let _ = offset;
-    if last.len() >= headers.len() {
-        let start = last.len() - headers.len();
-        for (i, h) in headers.iter().enumerate() {
-            map.insert(h.clone(), last[start + i]);
-        }
-    } else {
-        for (i, h) in headers.iter().enumerate() {
-            if i < last.len() {
-                map.insert(h.clone(), last[i]);
-            }
-        }
+    let mut map = HashMap::new();
+    for (key, val) in raw {
+        let imag = key.ends_with("-imag");
+        let base = if imag {
+            key.trim_end_matches("-imag").to_string()
+        } else {
+            key.clone()
+        };
+        let mapped = if let Some(inner) = base.strip_prefix("v(").and_then(|s| s.strip_suffix(')')) {
+            format!("v({inner})")
+        } else if current.contains(&base) {
+            base.clone()
+        } else if voltage.contains(&base) {
+            format!("v({base})")
+        } else if base.contains('#') {
+            base.clone()
+        } else {
+            format!("v({base})")
+        };
+        let out = if imag { format!("{mapped}-imag") } else { mapped };
+        map.insert(out, val);
     }
     map
 }
@@ -397,17 +427,18 @@ fn evaluate_circuit(spec: &CircuitSpec, netlist: &str, detail_mode: bool) -> Cir
             };
         }
     };
-    let ng_map = match parsed.analysis {
+    let ng_raw = match parsed.analysis {
         Analysis::Op => parse_op_output(&ng_text),
         _ => {
-            let (headers, rows) = parse_print_table(&ng_text);
-            if rows.is_empty() {
+            let table = parse_print_tables(&ng_text);
+            if table.is_empty() {
                 parse_op_output(&ng_text)
             } else {
-                last_point_map(&headers, &rows)
+                table
             }
         }
     };
+    let ng_map = remap_ngspice_names(ng_raw, &parsed);
     if ng_map.is_empty() {
         return CircuitResult {
             name: spec.name.clone(),
