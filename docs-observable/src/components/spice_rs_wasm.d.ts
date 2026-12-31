@@ -1,114 +1,20 @@
 /* tslint:disable */
 /* eslint-disable */
 
-/**
- * The main simulation engine exposed to JavaScript.
- *
- * Usage from JS:
- * ```js
- * const engine = new SimulationEngine();
- * const result = JSON.parse(engine.dc_op("V1 in 0 DC 5\nR1 in 0 1k\n.OP\n.END"));
- * console.log(result.nodes);  // { "in": 5.0 }
- * ```
- */
 export class SimulationEngine {
     free(): void;
     [Symbol.dispose](): void;
-    /**
-     * Run AC frequency sweep analysis.
-     *
-     * Returns JSON:
-     * ```json
-     * {
-     *   "frequencies": [100.0, 1000.0, ...],
-     *   "signals_re": { "v(out)": [...], ... },
-     *   "signals_im": { "v(out)": [...], ... },
-     *   "signals_mag": { "v(out)": [...], ... },
-     *   "signals_phase": { "v(out)": [...], ... },
-     *   "names": ["v(out)", ...]
-     * }
-     * ```
-     */
     ac(netlist: string): string;
-    /**
-     * Run DC operating point analysis.
-     *
-     * Returns JSON: `{ "nodes": { "nodename": value, ... } }`
-     */
     dc_op(netlist: string): string;
-    /**
-     * Run DC sweep analysis, returning sweep waveforms.
-     *
-     * Returns JSON:
-     * ```json
-     * {
-     *   "sweep_values": [0.0, 0.1, ...],
-     *   "signals": { "v(out)": [0.0, 0.05, ...], ... },
-     *   "names": ["v(out)", ...]
-     * }
-     * ```
-     */
     dc_sweep(netlist: string): string;
-    /**
-     * Extract editable parameters from a KDL circuit description.
-     *
-     * Returns JSON: `[{ "ref_des": "R1", "kind": "value", "current": "1k" }, ...]`
-     */
-    kdl_extract_params(kdl: string): string;
-    /**
-     * Parse KDL circuit and generate a SPICE netlist + annotation metadata.
-     *
-     * Returns JSON: `{ "netlist": "...", "annotation_nodes": ["Vmid", ...] }`
-     */
-    kdl_to_spice(kdl: string): string;
-    /**
-     * Parse KDL circuit description and render an SVG string.
-     */
-    kdl_to_svg(kdl: string): string;
+    kdl_extract_params(kdl_src: string): string;
+    kdl_to_spice(kdl_src: string): string;
+    kdl_to_svg(kdl_src: string): string;
     constructor();
-    /**
-     * Parse a netlist and return the equation map (node names and types).
-     * Useful for the UI to know what signals are available.
-     */
     parse_nodes(netlist: string): string;
-    /**
-     * Run any analysis and return results as JSON.
-     *
-     * Automatically detects the analysis type from the netlist (.OP, .TRAN, .AC, .DC, etc.)
-     * and returns the appropriate result format.
-     */
-    simulate(netlist: string): string;
-    /**
-     * Run a simulation from a JSON builder config.
-     *
-     * This is the primary API for complex simulations (transient, AC, sweeps).
-     * Takes a JSON config describing the circuit (KDL), source excitations,
-     * analysis type, initial conditions, and measurements.
-     *
-     * Returns a JSON result with waveforms, measures, and optionally SVG.
-     */
     simulate_builder(json_config: string): string;
-    /**
-     * Render SVG from KDL, simulate, and return structured results.
-     *
-     * Returns JSON: `{ "svg": "...", "measures": [{"label":"Vmid","value":5.0,"unit":"V"}, ...], "netlist": "..." }`
-     * The SVG is clean — no values baked in. The JS renders the readout separately.
-     */
-    simulate_circuit(kdl: string): string;
-    /**
-     * Run transient analysis, returning full waveforms.
-     *
-     * Returns JSON:
-     * ```json
-     * {
-     *   "times": [0.0, 1e-6, ...],
-     *   "signals": { "v(out)": [0.0, 0.1, ...], ... },
-     *   "names": ["v(out)", "v(in)", ...],
-     *   "accepted": 1234,
-     *   "rejected": 56
-     * }
-     * ```
-     */
+    simulate_circuit(kdl_src: string): string;
+    simulate(netlist: string): string;
     tran(netlist: string): string;
 }
 
@@ -123,17 +29,20 @@ export interface InitOutput {
     readonly simulationengine_kdl_extract_params: (a: number, b: number, c: number) => [number, number, number, number];
     readonly simulationengine_kdl_to_spice: (a: number, b: number, c: number) => [number, number, number, number];
     readonly simulationengine_kdl_to_svg: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly simulationengine_new: () => number;
     readonly simulationengine_parse_nodes: (a: number, b: number, c: number) => [number, number, number, number];
     readonly simulationengine_simulate: (a: number, b: number, c: number) => [number, number, number, number];
     readonly simulationengine_simulate_builder: (a: number, b: number, c: number) => [number, number, number, number];
     readonly simulationengine_simulate_circuit: (a: number, b: number, c: number) => [number, number, number, number];
     readonly simulationengine_tran: (a: number, b: number, c: number) => [number, number, number, number];
-    readonly simulationengine_new: () => number;
+    readonly ferrite_c_logb: (a: number) => number;
+    readonly ferrite_c_pow: (a: number, b: number) => number;
+    readonly ferrite_c_scalbn: (a: number, b: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
-    readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_start: () => void;
 }
 
