@@ -1,0 +1,7 @@
+[L2] RLC Tran
+V1 1 0 PULSE(0 5 0 1n 1n 1m 2m)
+R1 1 2 10
+L1 2 3 1m
+C1 3 0 1u
+.tran 1u 2m
+.end

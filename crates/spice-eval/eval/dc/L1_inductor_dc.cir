@@ -1,0 +1,6 @@
+[L1] Inductor DC
+V1 1 0 5
+R1 1 2 1k
+L1 2 0 1m
+.op
+.end

@@ -1,0 +1,6 @@
+[L6] RL tran 0
+V1 1 0 5
+R1 1 2 50
+L1 2 0 5m
+.tran 1u 200u
+.end

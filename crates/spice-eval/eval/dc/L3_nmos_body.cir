@@ -1,0 +1,8 @@
+[L3] NMOS Level 1 Body Effect
+VDD d 0 5
+VGS g 0 2
+VBS b 0 -1
+M1 d g 0 b NMOD W=10u L=1u
+.model NMOD NMOS (LEVEL=1 VTO=0.7 KP=110u GAMMA=0.5)
+.op
+.end

@@ -1,0 +1,7 @@
+[L6] BSIM4 NMOS 11
+VDD d 0 1.8
+VGS g 0 1.35
+M1 d g 0 0 NMOD W=10u L=0.18u
+.model NMOD NMOS (LEVEL=14 VERSION=4.5 TOXE=3n VTH0=0.4 U0=400)
+.op
+.end

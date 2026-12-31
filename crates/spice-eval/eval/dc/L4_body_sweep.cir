@@ -1,0 +1,8 @@
+[L4] Body Effect Sweep
+VDD d 0 5
+VGS g 0 2
+VBS b 0 0
+M1 d g 0 b NMOD W=10u L=1u
+.model NMOD NMOS (LEVEL=1 VTO=0.7 KP=110u GAMMA=0.4)
+.dc VBS -2 0 0.5
+.end

@@ -1,0 +1,7 @@
+[L6] NMOS L1 bias 0
+VDD d 0 5
+VGS g 0 1.00
+M1 d g 0 0 NMOD W=10u L=1u
+.model NMOD NMOS (LEVEL=1 VTO=0.7 KP=110u)
+.op
+.end

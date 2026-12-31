@@ -1,0 +1,8 @@
+[L3] NMOS Tran
+VDD d 0 5
+VG g 0 PULSE(0 3 0 1n 1n 50n 100n)
+RD d out 1k
+M1 out g 0 0 NMOD W=10u L=1u
+.model NMOD NMOS (LEVEL=1 VTO=0.7 KP=110u)
+.tran 1n 100n
+.end
