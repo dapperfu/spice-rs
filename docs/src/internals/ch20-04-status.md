@@ -1,75 +1,65 @@
 # Current Status
 
-Summary of spice-rs parity with ngspice as of the latest eval run.
+Summary of spice-rs parity with ngspice as of the latest eval run against `/usr/bin/ngspice` 45.2.
 
 ## Overall
 
 | Metric | Count |
 |--------|-------|
-| Total test circuits | 224 |
-| **Passed** | 200 |
-| **Bit-identical** | 176 |
-| **Failed** | 3 |
-| **Errors** | 3 |
+| Total test circuits | 226 |
+| **Passed** | 226 |
+| **Bit-identical** | 33 |
+| **Failed** | 0 |
+| **Errors** | 0 |
 
-Standard tolerance: abs=0.01, rel=0.01 (never loosened to pass a test).
+Standard tolerance: abs=0.01, rel=0.01 (never loosened to pass a test). L1 circuits use the tighter documented bar.
+
+The reconstructed suite is L1=5, L2=6, L3=10, L4=6, L5=5, L6+=194.
 
 ## Bit-identical results
 
-176 of 224 circuits produce results that are bit-for-bit identical to ngspice (zero absolute error, zero relative error). This means the Rust code produces the exact same sequence of IEEE 754 floating-point operations as the C code.
-
-Bit-identical circuits span all complexity layers: passives (L1-L2), single devices (L3), NR stress tests (L4), device interactions (L5), and many full circuits (L6+).
+33 of 226 circuits produce results that are bit-for-bit identical to ngspice (zero absolute error on every compared value). Bit-identical is reported; the pass bar is the 0.01/0.01 tolerance.
 
 ## Passing but not bit-identical
 
-24 circuits pass (within tolerance) but have nonzero error, typically at the 1e-12 to 1e-14 level. Sources of these tiny divergences:
+193 circuits pass (within tolerance) but have nonzero error. Sources of these divergences:
 
-- **Floating-point non-associativity**: Different evaluation order of summations produces different rounding. This happens when Rust's optimizer reorders instructions differently than GCC.
-- **Library function differences**: `f64::exp()`, `f64::ln()`, `f64::sqrt()` may produce different last-bit results between Rust's libm and C's libm on the same platform.
-- **Convergence path sensitivity**: For circuits near the convergence boundary, a last-bit difference in one NR iteration can change whether an extra iteration is taken, producing a slightly different (but equally valid) converged result.
+- **Floating-point non-associativity**: Different evaluation order of summations produces different rounding.
+- **Library function differences**: `exp`, `ln`, and `sqrt` may produce different last-bit results between Rust and C libm.
+- **Convergence path sensitivity**: A last-bit difference can change whether an extra Newton-Raphson iteration is taken.
 
-These are not bugs — they are inherent to the comparison of two independently-compiled floating-point programs.
+These are not treated as bugs when the circuit still passes 0.01/0.01.
 
-## Failed circuits (3)
+## Failed circuits
 
-The 3 failed circuits are BSIM4 models:
+None in the latest run.
 
-- **BSIM4 NMOS DC** — BSIM4 load function port in progress
-- **BSIM4 PMOS DC** — same root cause as NMOS
-- **BSIM4 CMOS Inverter** — depends on BSIM4 device model
+## Error circuits
 
-BSIM4 is the most complex device model (~8000 lines of C in the load function alone). The port is underway, following the same function-by-function translation method used for BSIM3.
-
-## Error circuits (3)
-
-The 3 error circuits are convergence failures where spice-rs fails to find the DC operating point:
-
-- These circuits converge in ngspice using specific convergence aid sequences (gmin stepping followed by source stepping with particular step counts).
-- The convergence path depends on subtle differences in the stepping schedule and NR iteration behavior.
-- Investigation is active — the diverge-deep diagnostic mode is being used to identify the exact NR iteration where convergence diverges.
+None in the latest run. The suite includes source-stepping and gmin-stepping circuits; both pass.
 
 ## Device model coverage
 
 | Device | Status | Test circuits |
 |--------|--------|--------------|
-| Resistor | Complete, bit-identical | L1-L2, many L6+ |
-| Capacitor | Complete, bit-identical | L1-L2, many L6+ |
-| Inductor | Complete, bit-identical | L1-L2, many L6+ |
-| Mutual Inductor | Complete, bit-identical | L6+ |
-| Voltage Source (DC, AC, PULSE, SIN, PWL) | Complete, bit-identical | All layers |
-| Current Source (DC, AC, PULSE, SIN, PWL) | Complete, bit-identical | All layers |
-| Diode | Complete, bit-identical | L3-L6+ |
-| MOSFET Level 1 | Complete, bit-identical | L3-L6+ |
+| Resistor | Complete, passing | L1-L2, many L6+ |
+| Capacitor | Complete, passing | L1-L2, many L6+ |
+| Inductor | Complete, passing | L1-L2, many L6+ |
+| Mutual Inductor | Complete, passing | L6+ |
+| Voltage Source (DC, AC, PULSE, SIN, PWL) | Complete, passing | All layers |
+| Current Source (DC, AC, PULSE, SIN, PWL) | Complete, passing | All layers |
+| Diode | Complete, passing | L3-L6+ |
+| MOSFET Level 1 | Complete, passing | L3-L6+ |
 | MOSFET Level 2 | Complete, passing | L6+ |
 | MOSFET Level 3 | Complete, passing | L6+ |
-| BSIM3v3 | Complete, passing | 11 circuits in L6+ |
-| BSIM4 | In progress | 3 failing |
-| BJT (NPN/PNP) | Complete, bit-identical | L3-L6+ |
-| JFET (N/P) | Complete, bit-identical | L3-L6+ |
-| VCVS | Complete, bit-identical | L1, L6+ |
-| VCCS | Complete, bit-identical | L6+ |
-| CCCS | Complete, bit-identical | L6+ |
-| CCVS | Complete, bit-identical | L6+ |
+| BSIM3v3 | Complete, passing | 12 DC + 12 TRAN in L6+ |
+| BSIM4 | Complete, passing | 12 circuits in L6+ |
+| BJT (NPN/PNP) | Complete, passing | L3-L6+ |
+| JFET (N/P) | Complete, passing | L3-L6+ |
+| VCVS | Complete, passing | L1, L6+ |
+| VCCS | Complete, passing | L6+ |
+| CCCS | Complete, passing | L6+ |
+| CCVS | Complete, passing | L6+ |
 | Transmission Line | Complete, passing | L6+ |
 
 ## Analysis type coverage
@@ -89,10 +79,8 @@ The 3 error circuits are convergence failures where spice-rs fails to find the D
 | Solver | Status |
 |--------|--------|
 | Markowitz (default) | Complete, used for all eval circuits |
-| KLU | Complete, validated via sparse-eval |
+| KLU | Complete, validated via sparse-eval against Markowitz |
 
 ## Next targets
 
-1. **BSIM4 completion** — port the remaining load function sections
-2. **Convergence parity** — investigate the 3 error circuits
-3. **Additional test circuits** — expand coverage for edge cases (temperature sweeps, Monte Carlo parameter variation)
+The reconstructed 226-circuit suite currently passes. Further work is outside this restore: additional device coverage, and expanding the suite beyond the documented layers.
