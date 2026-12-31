@@ -1,0 +1,6 @@
+[L2] RL Step Tran
+V1 1 0 5
+R1 1 2 100
+L1 2 0 10m
+.tran 1u 500u
+.end
