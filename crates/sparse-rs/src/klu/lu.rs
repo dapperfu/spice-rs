@@ -35,7 +35,10 @@ pub fn row_max_scale(mat: &CscMatrix) -> Vec<f64> {
     for col in 0..mat.n {
         for p in mat.col_ptr[col]..mat.col_ptr[col + 1] {
             let row = mat.row_idx[p];
-            rs[row] = rs[row].max(mat.values[p].abs());
+            let a = mat.values[p].abs();
+            if a > rs[row] {
+                rs[row] = a;
+            }
         }
     }
     for v in &mut rs {
@@ -178,9 +181,9 @@ pub fn refactor(mat: &CscMatrix, q: &[usize], prev: &NumericLu) -> Result<Numeri
         return Err(KluError::PatternChanged);
     }
     let rs = row_max_scale(mat);
-    let mut l_rows = prev.l_rows.clone();
+    let l_rows = prev.l_rows.clone();
     let mut l_vals = vec![Vec::new(); n];
-    let mut u_rows = prev.u_rows.clone();
+    let u_rows = prev.u_rows.clone();
     let mut u_vals = vec![Vec::new(); n];
     let mut u_diag = vec![0.0; n];
     let mut x = vec![0.0; n];
