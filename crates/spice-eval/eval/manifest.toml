@@ -1,0 +1,5 @@
+[[circuit]]
+name = "[L1] Single Resistor"
+file = "dc/L1_single_resistor.cir"
+abs = 1e-9
+rel = 1e-6
