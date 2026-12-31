@@ -75,6 +75,12 @@ impl<'a> Parser<'a> {
         }
     }
 
+    fn skip_inline_ws(&mut self) {
+        while matches!(self.peek(), Some(' ' | '\t' | '\r')) {
+            self.bump();
+        }
+    }
+
     fn parse_string(&mut self) -> Result<String, String> {
         self.bump();
         let mut out = String::new();
@@ -138,15 +144,15 @@ impl<'a> Parser<'a> {
             children: Vec::new(),
         };
         loop {
-            self.skip_ws();
+            self.skip_inline_ws();
             match self.peek() {
-                None | Some('}') | Some('{') => break,
+                None | Some('}') | Some('{') | Some('\n') => break,
                 Some(_) => {
                     // property if ident followed by '='
                     let save = self.i;
                     if matches!(self.peek(), Some(c) if c.is_ascii_alphabetic() || c == '_') {
                         let key = self.parse_ident();
-                        self.skip_ws();
+                        self.skip_inline_ws();
                         if self.peek() == Some('=') {
                             self.bump();
                             let val = self.parse_value()?;
@@ -159,7 +165,15 @@ impl<'a> Parser<'a> {
                 }
             }
         }
-        self.skip_ws();
+        self.skip_inline_ws();
+        if self.peek() == Some('\n') {
+            // A newline ends a node unless a child block follows on the next line.
+            let save = self.i;
+            self.skip_ws();
+            if self.peek() != Some('{') {
+                self.i = save;
+            }
+        }
         if self.peek() == Some('{') {
             self.bump();
             loop {
