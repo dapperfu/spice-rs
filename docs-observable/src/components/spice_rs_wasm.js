@@ -1,15 +1,5 @@
 /* @ts-self-types="./spice_rs_wasm.d.ts" */
 
-/**
- * The main simulation engine exposed to JavaScript.
- *
- * Usage from JS:
- * ```js
- * const engine = new SimulationEngine();
- * const result = JSON.parse(engine.dc_op("V1 in 0 DC 5\nR1 in 0 1k\n.OP\n.END"));
- * console.log(result.nodes);  // { "in": 5.0 }
- * ```
- */
 export class SimulationEngine {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -22,19 +12,6 @@ export class SimulationEngine {
         wasm.__wbg_simulationengine_free(ptr, 0);
     }
     /**
-     * Run AC frequency sweep analysis.
-     *
-     * Returns JSON:
-     * ```json
-     * {
-     *   "frequencies": [100.0, 1000.0, ...],
-     *   "signals_re": { "v(out)": [...], ... },
-     *   "signals_im": { "v(out)": [...], ... },
-     *   "signals_mag": { "v(out)": [...], ... },
-     *   "signals_phase": { "v(out)": [...], ... },
-     *   "names": ["v(out)", ...]
-     * }
-     * ```
      * @param {string} netlist
      * @returns {string}
      */
@@ -59,9 +36,6 @@ export class SimulationEngine {
         }
     }
     /**
-     * Run DC operating point analysis.
-     *
-     * Returns JSON: `{ "nodes": { "nodename": value, ... } }`
      * @param {string} netlist
      * @returns {string}
      */
@@ -86,16 +60,6 @@ export class SimulationEngine {
         }
     }
     /**
-     * Run DC sweep analysis, returning sweep waveforms.
-     *
-     * Returns JSON:
-     * ```json
-     * {
-     *   "sweep_values": [0.0, 0.1, ...],
-     *   "signals": { "v(out)": [0.0, 0.05, ...], ... },
-     *   "names": ["v(out)", ...]
-     * }
-     * ```
      * @param {string} netlist
      * @returns {string}
      */
@@ -120,17 +84,14 @@ export class SimulationEngine {
         }
     }
     /**
-     * Extract editable parameters from a KDL circuit description.
-     *
-     * Returns JSON: `[{ "ref_des": "R1", "kind": "value", "current": "1k" }, ...]`
-     * @param {string} kdl
+     * @param {string} kdl_src
      * @returns {string}
      */
-    kdl_extract_params(kdl) {
+    kdl_extract_params(kdl_src) {
         let deferred3_0;
         let deferred3_1;
         try {
-            const ptr0 = passStringToWasm0(kdl, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const ptr0 = passStringToWasm0(kdl_src, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
             const len0 = WASM_VECTOR_LEN;
             const ret = wasm.simulationengine_kdl_extract_params(this.__wbg_ptr, ptr0, len0);
             var ptr2 = ret[0];
@@ -147,17 +108,14 @@ export class SimulationEngine {
         }
     }
     /**
-     * Parse KDL circuit and generate a SPICE netlist + annotation metadata.
-     *
-     * Returns JSON: `{ "netlist": "...", "annotation_nodes": ["Vmid", ...] }`
-     * @param {string} kdl
+     * @param {string} kdl_src
      * @returns {string}
      */
-    kdl_to_spice(kdl) {
+    kdl_to_spice(kdl_src) {
         let deferred3_0;
         let deferred3_1;
         try {
-            const ptr0 = passStringToWasm0(kdl, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const ptr0 = passStringToWasm0(kdl_src, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
             const len0 = WASM_VECTOR_LEN;
             const ret = wasm.simulationengine_kdl_to_spice(this.__wbg_ptr, ptr0, len0);
             var ptr2 = ret[0];
@@ -174,15 +132,14 @@ export class SimulationEngine {
         }
     }
     /**
-     * Parse KDL circuit description and render an SVG string.
-     * @param {string} kdl
+     * @param {string} kdl_src
      * @returns {string}
      */
-    kdl_to_svg(kdl) {
+    kdl_to_svg(kdl_src) {
         let deferred3_0;
         let deferred3_1;
         try {
-            const ptr0 = passStringToWasm0(kdl, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const ptr0 = passStringToWasm0(kdl_src, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
             const len0 = WASM_VECTOR_LEN;
             const ret = wasm.simulationengine_kdl_to_svg(this.__wbg_ptr, ptr0, len0);
             var ptr2 = ret[0];
@@ -200,13 +157,11 @@ export class SimulationEngine {
     }
     constructor() {
         const ret = wasm.simulationengine_new();
-        this.__wbg_ptr = ret >>> 0;
+        this.__wbg_ptr = ret;
         SimulationEngineFinalization.register(this, this.__wbg_ptr, this);
         return this;
     }
     /**
-     * Parse a netlist and return the equation map (node names and types).
-     * Useful for the UI to know what signals are available.
      * @param {string} netlist
      * @returns {string}
      */
@@ -231,41 +186,6 @@ export class SimulationEngine {
         }
     }
     /**
-     * Run any analysis and return results as JSON.
-     *
-     * Automatically detects the analysis type from the netlist (.OP, .TRAN, .AC, .DC, etc.)
-     * and returns the appropriate result format.
-     * @param {string} netlist
-     * @returns {string}
-     */
-    simulate(netlist) {
-        let deferred3_0;
-        let deferred3_1;
-        try {
-            const ptr0 = passStringToWasm0(netlist, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-            const len0 = WASM_VECTOR_LEN;
-            const ret = wasm.simulationengine_simulate(this.__wbg_ptr, ptr0, len0);
-            var ptr2 = ret[0];
-            var len2 = ret[1];
-            if (ret[3]) {
-                ptr2 = 0; len2 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred3_0 = ptr2;
-            deferred3_1 = len2;
-            return getStringFromWasm0(ptr2, len2);
-        } finally {
-            wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-        }
-    }
-    /**
-     * Run a simulation from a JSON builder config.
-     *
-     * This is the primary API for complex simulations (transient, AC, sweeps).
-     * Takes a JSON config describing the circuit (KDL), source excitations,
-     * analysis type, initial conditions, and measurements.
-     *
-     * Returns a JSON result with waveforms, measures, and optionally SVG.
      * @param {string} json_config
      * @returns {string}
      */
@@ -290,18 +210,14 @@ export class SimulationEngine {
         }
     }
     /**
-     * Render SVG from KDL, simulate, and return structured results.
-     *
-     * Returns JSON: `{ "svg": "...", "measures": [{"label":"Vmid","value":5.0,"unit":"V"}, ...], "netlist": "..." }`
-     * The SVG is clean — no values baked in. The JS renders the readout separately.
-     * @param {string} kdl
+     * @param {string} kdl_src
      * @returns {string}
      */
-    simulate_circuit(kdl) {
+    simulate_circuit(kdl_src) {
         let deferred3_0;
         let deferred3_1;
         try {
-            const ptr0 = passStringToWasm0(kdl, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const ptr0 = passStringToWasm0(kdl_src, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
             const len0 = WASM_VECTOR_LEN;
             const ret = wasm.simulationengine_simulate_circuit(this.__wbg_ptr, ptr0, len0);
             var ptr2 = ret[0];
@@ -318,18 +234,30 @@ export class SimulationEngine {
         }
     }
     /**
-     * Run transient analysis, returning full waveforms.
-     *
-     * Returns JSON:
-     * ```json
-     * {
-     *   "times": [0.0, 1e-6, ...],
-     *   "signals": { "v(out)": [0.0, 0.1, ...], ... },
-     *   "names": ["v(out)", "v(in)", ...],
-     *   "accepted": 1234,
-     *   "rejected": 56
-     * }
-     * ```
+     * @param {string} netlist
+     * @returns {string}
+     */
+    simulate(netlist) {
+        let deferred3_0;
+        let deferred3_1;
+        try {
+            const ptr0 = passStringToWasm0(netlist, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.simulationengine_simulate(this.__wbg_ptr, ptr0, len0);
+            var ptr2 = ret[0];
+            var len2 = ret[1];
+            if (ret[3]) {
+                ptr2 = 0; len2 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred3_0 = ptr2;
+            deferred3_1 = len2;
+            return getStringFromWasm0(ptr2, len2);
+        } finally {
+            wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+        }
+    }
+    /**
      * @param {string} netlist
      * @returns {string}
      */
@@ -355,25 +283,23 @@ export class SimulationEngine {
     }
 }
 if (Symbol.dispose) SimulationEngine.prototype[Symbol.dispose] = SimulationEngine.prototype.free;
-
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
-        __wbg_Error_83742b46f01ce22d: function(arg0, arg1) {
+        __wbg_Error_02b8ce375795f720: function(arg0, arg1) {
             const ret = Error(getStringFromWasm0(arg0, arg1));
             return ret;
         },
-        __wbg___wbindgen_throw_6ddd609b62940d55: function(arg0, arg1) {
+        __wbg___wbindgen_throw_5fdf39e2e70b75b3: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
         __wbindgen_init_externref_table: function() {
             const table = wasm.__wbindgen_externrefs;
-            const offset = table.grow(4);
             table.set(0, undefined);
-            table.set(offset + 0, undefined);
-            table.set(offset + 1, null);
-            table.set(offset + 2, true);
-            table.set(offset + 3, false);
+            table.set(1024, undefined);
+            table.set(1025, null);
+            table.set(1026, true);
+            table.set(1027, false);
         },
     };
     return {
@@ -384,11 +310,27 @@ function __wbg_get_imports() {
 
 const SimulationEngineFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
-    : new FinalizationRegistry(ptr => wasm.__wbg_simulationengine_free(ptr >>> 0, 1));
+    : new FinalizationRegistry(ptr => wasm.__wbg_simulationengine_free(ptr, 1));
 
 function getStringFromWasm0(ptr, len) {
     ptr = ptr >>> 0;
-    return decodeText(ptr, len);
+    if (len <= 12) {
+        const mem = getUint8ArrayMemory0();
+        const end = ptr + len;
+        let str = '';
+        let i = ptr;
+        for (; i + 4 <= end; i += 4) {
+            const a = mem[i], b = mem[i + 1], c = mem[i + 2], d = mem[i + 3];
+            if ((a | b | c | d) > 0x7F) break;
+            str += String.fromCharCode(a, b, c, d);
+        }
+        for (; i < end; i++) {
+            if (mem[i] > 0x7F) break;
+            str += String.fromCharCode(mem[i]);
+        }
+        if (i === end) return str;
+    }
+    return decodeText(getUint8ArrayMemory0().subarray(ptr, ptr + len));
 }
 
 let cachedUint8ArrayMemory0 = null;
@@ -442,18 +384,18 @@ function takeFromExternrefTable0(idx) {
     return value;
 }
 
-let cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
+let cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true });
 cachedTextDecoder.decode();
 const MAX_SAFARI_DECODE_BYTES = 2146435072;
 let numBytesDecoded = 0;
-function decodeText(ptr, len) {
-    numBytesDecoded += len;
+function decodeText(bytes) {
+    numBytesDecoded += bytes.length;
     if (numBytesDecoded >= MAX_SAFARI_DECODE_BYTES) {
-        cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
+        cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true });
         cachedTextDecoder.decode();
-        numBytesDecoded = len;
+        numBytesDecoded = bytes.length;
     }
-    return cachedTextDecoder.decode(getUint8ArrayMemory0().subarray(ptr, ptr + len));
+    return cachedTextDecoder.decode(bytes);
 }
 
 const cachedTextEncoder = new TextEncoder();
@@ -471,8 +413,9 @@ if (!('encodeInto' in cachedTextEncoder)) {
 
 let WASM_VECTOR_LEN = 0;
 
-let wasmModule, wasm;
+let wasmModule, wasmInstance, wasm;
 function __wbg_finalize_init(instance, module) {
+    wasmInstance = instance;
     wasm = instance.exports;
     wasmModule = module;
     cachedUint8ArrayMemory0 = null;
@@ -482,11 +425,15 @@ function __wbg_finalize_init(instance, module) {
 
 async function __wbg_load(module, imports) {
     if (typeof Response === 'function' && module instanceof Response) {
+        if (!module.ok) {
+            throw new Error(`failed to fetch Wasm: ${module.status} ${module.statusText} fetching '${module.url}'`);
+        }
+
         if (typeof WebAssembly.instantiateStreaming === 'function') {
             try {
                 return await WebAssembly.instantiateStreaming(module, imports);
             } catch (e) {
-                const validResponse = module.ok && expectedResponseType(module.type);
+                const validResponse = expectedResponseType(module.type);
 
                 if (validResponse && module.headers.get('Content-Type') !== 'application/wasm') {
                     console.warn("`WebAssembly.instantiateStreaming` failed because your server does not serve Wasm with `application/wasm` MIME type. Falling back to `WebAssembly.instantiate` which is slower. Original error:\n", e);
@@ -535,9 +482,17 @@ function initSync(module) {
     return __wbg_finalize_init(instance, module);
 }
 
+let __wbg_init_promise;
 async function __wbg_init(module_or_path) {
     if (wasm !== undefined) return wasm;
+    if (__wbg_init_promise === undefined) {
+        __wbg_init_promise = __wbg_init_once(module_or_path);
+        __wbg_init_promise.catch(() => { __wbg_init_promise = undefined; });
+    }
+    return __wbg_init_promise;
+}
 
+async function __wbg_init_once(module_or_path) {
 
     if (module_or_path !== undefined) {
         if (Object.getPrototypeOf(module_or_path) === Object.prototype) {
