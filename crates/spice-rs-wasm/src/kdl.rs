@@ -76,7 +76,7 @@ impl<'a> Parser<'a> {
     }
 
     fn skip_inline_ws(&mut self) {
-        while matches!(self.peek(), Some(' ' | '\t' | '\r' | ';')) {
+        while matches!(self.peek(), Some(' ' | '\t' | '\r')) {
             self.bump();
         }
     }
