@@ -571,6 +571,37 @@ pub fn annotation_nodes(circuit: &KdlCircuit) -> Vec<String> {
     names
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_voltage_divider_components() {
+        let src = r#"circuit "Voltage Divider" {
+    node "vin" label="VDD" rail=#true voltage="10"
+    node "gnd" ground=#true
+    group "divider" topology="voltage-divider" {
+        component "R1" type="resistor" role="divider-upper" {
+            value "1k"
+            port "1" net="vin"
+            port "2" net="vmid"
+        }
+        component "R2" type="resistor" role="divider-lower" {
+            value "1k"
+            port "1" net="vmid"
+            port "2" net="gnd"
+        }
+    }
+    node "vmid" label="Vmid"
+}"#;
+        let circuit = parse_kdl(src).expect("parse");
+        assert_eq!(circuit.comps.len(), 2);
+        let netlist = kdl_to_spice_netlist(&circuit, ".op");
+        assert!(netlist.contains("R1"));
+        assert!(netlist.contains("Vvin"));
+    }
+}
+
 pub fn extract_params(circuit: &KdlCircuit) -> Vec<(String, String, String)> {
     let mut out = Vec::new();
     for n in &circuit.nodes {
