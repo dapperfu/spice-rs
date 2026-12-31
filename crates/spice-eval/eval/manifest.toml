@@ -1,5 +1,1355 @@
 [[circuit]]
 name = "[L1] Single Resistor"
 file = "dc/L1_single_resistor.cir"
-abs = 1e-9
-rel = 1e-6
+abs = 1e-09
+rel = 1e-06
+
+[[circuit]]
+name = "[L1] 3-Resistor Divider"
+file = "dc/L1_3res_divider.cir"
+abs = 1e-09
+rel = 1e-06
+
+[[circuit]]
+name = "[L1] Capacitor DC"
+file = "dc/L1_capacitor_dc.cir"
+abs = 1e-09
+rel = 1e-06
+
+[[circuit]]
+name = "[L1] Inductor DC"
+file = "dc/L1_inductor_dc.cir"
+abs = 1e-09
+rel = 1e-06
+
+[[circuit]]
+name = "[L1] VCVS Gain"
+file = "dc/L1_vcvs_gain.cir"
+abs = 1e-09
+rel = 1e-06
+
+[[circuit]]
+name = "[L2] RC Lowpass AC"
+file = "ac/L2_rc_lowpass.cir"
+abs = 0.001
+rel = 0.001
+
+[[circuit]]
+name = "[L2] RL Highpass AC"
+file = "ac/L2_rl_highpass.cir"
+abs = 0.001
+rel = 0.001
+
+[[circuit]]
+name = "[L2] RLC Series Resonance"
+file = "ac/L2_rlc_series.cir"
+abs = 0.001
+rel = 0.001
+
+[[circuit]]
+name = "[L2] RC Step Tran"
+file = "tran/L2_rc_step.cir"
+abs = 0.001
+rel = 0.001
+
+[[circuit]]
+name = "[L2] RL Step Tran"
+file = "tran/L2_rl_step.cir"
+abs = 0.001
+rel = 0.001
+
+[[circuit]]
+name = "[L2] RLC Tran"
+file = "tran/L2_rlc_tran.cir"
+abs = 0.001
+rel = 0.001
+
+[[circuit]]
+name = "[L3] Diode Forward DC"
+file = "dc/L3_diode_fwd.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L3] Diode Reverse DC"
+file = "dc/L3_diode_rev.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L3] NMOS Level 1 DC"
+file = "dc/L3_nmos_l1.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L3] NMOS Level 1 Body Effect"
+file = "dc/L3_nmos_body.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L3] PMOS Level 1 DC"
+file = "dc/L3_pmos_l1.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L3] BJT NPN DC"
+file = "dc/L3_bjt_npn.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L3] BJT PNP DC"
+file = "dc/L3_bjt_pnp.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L3] JFET N-Channel DC"
+file = "dc/L3_jfet_n.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L3] Diode Tran"
+file = "tran/L3_diode_tran.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L3] NMOS Tran"
+file = "tran/L3_nmos_tran.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L4] Body Effect Sweep"
+file = "dc/L4_body_sweep.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L4] High-Gain Amplifier"
+file = "dc/L4_high_gain.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L4] DC Sweep NMOS"
+file = "dc/L4_dc_sweep_nmos.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L4] Resistor Sweep"
+file = "dc/L4_res_sweep.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L4] Source Stepping"
+file = "dc/L4_source_step.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L4] Gmin Stepping"
+file = "dc/L4_gmin_step.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L5] CMOS Inverter"
+file = "dc/L5_cmos_inv.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L5] Differential Pair"
+file = "dc/L5_diff_pair.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L5] Diode Bridge"
+file = "dc/L5_diode_bridge.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L5] BJT Amplifier"
+file = "dc/L5_bjt_amp.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L5] Cascode"
+file = "dc/L5_cascode.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Resistor ladder 0"
+file = "dc/L6_rladder_0.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC DC 0"
+file = "dc/L6_rc_dc_0.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC tran 0"
+file = "tran/L6_rc_tran_0.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RL tran 0"
+file = "tran/L6_rl_tran_0.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC AC 0"
+file = "ac/L6_rc_ac_0.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode bias 0"
+file = "dc/L6_diode_0.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L1 bias 0"
+file = "dc/L6_nmos_l1_0.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L2 bias 0"
+file = "dc/L6_nmos_l2_0.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L3 bias 0"
+file = "dc/L6_nmos_l3_0.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 NMOS 0"
+file = "dc/L6_bsim3_n_0.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM4 NMOS 0"
+file = "dc/L6_bsim4_n_0.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 TRAN 0"
+file = "tran/L6_bsim3_tran_0.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] VCCS 0"
+file = "dc/L6_vccs_0.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Coupled inductors 0"
+file = "ac/L6_coupled_0.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Transmission line 0"
+file = "tran/L6_tline_0.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode temp 0"
+file = "dc/L6_diode_temp_0.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Resistor ladder 1"
+file = "dc/L6_rladder_1.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC DC 1"
+file = "dc/L6_rc_dc_1.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC tran 1"
+file = "tran/L6_rc_tran_1.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RL tran 1"
+file = "tran/L6_rl_tran_1.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC AC 1"
+file = "ac/L6_rc_ac_1.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode bias 1"
+file = "dc/L6_diode_1.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L1 bias 1"
+file = "dc/L6_nmos_l1_1.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L2 bias 1"
+file = "dc/L6_nmos_l2_1.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L3 bias 1"
+file = "dc/L6_nmos_l3_1.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 NMOS 1"
+file = "dc/L6_bsim3_n_1.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM4 NMOS 1"
+file = "dc/L6_bsim4_n_1.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 TRAN 1"
+file = "tran/L6_bsim3_tran_1.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] VCCS 1"
+file = "dc/L6_vccs_1.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Coupled inductors 1"
+file = "ac/L6_coupled_1.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Transmission line 1"
+file = "tran/L6_tline_1.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode temp 1"
+file = "dc/L6_diode_temp_1.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Resistor ladder 2"
+file = "dc/L6_rladder_2.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC DC 2"
+file = "dc/L6_rc_dc_2.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC tran 2"
+file = "tran/L6_rc_tran_2.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RL tran 2"
+file = "tran/L6_rl_tran_2.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC AC 2"
+file = "ac/L6_rc_ac_2.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode bias 2"
+file = "dc/L6_diode_2.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L1 bias 2"
+file = "dc/L6_nmos_l1_2.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L2 bias 2"
+file = "dc/L6_nmos_l2_2.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L3 bias 2"
+file = "dc/L6_nmos_l3_2.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 NMOS 2"
+file = "dc/L6_bsim3_n_2.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM4 NMOS 2"
+file = "dc/L6_bsim4_n_2.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 TRAN 2"
+file = "tran/L6_bsim3_tran_2.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] VCCS 2"
+file = "dc/L6_vccs_2.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Coupled inductors 2"
+file = "ac/L6_coupled_2.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Transmission line 2"
+file = "tran/L6_tline_2.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode temp 2"
+file = "dc/L6_diode_temp_2.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Resistor ladder 3"
+file = "dc/L6_rladder_3.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC DC 3"
+file = "dc/L6_rc_dc_3.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC tran 3"
+file = "tran/L6_rc_tran_3.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RL tran 3"
+file = "tran/L6_rl_tran_3.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC AC 3"
+file = "ac/L6_rc_ac_3.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode bias 3"
+file = "dc/L6_diode_3.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L1 bias 3"
+file = "dc/L6_nmos_l1_3.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L2 bias 3"
+file = "dc/L6_nmos_l2_3.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L3 bias 3"
+file = "dc/L6_nmos_l3_3.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 NMOS 3"
+file = "dc/L6_bsim3_n_3.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM4 NMOS 3"
+file = "dc/L6_bsim4_n_3.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 TRAN 3"
+file = "tran/L6_bsim3_tran_3.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] VCCS 3"
+file = "dc/L6_vccs_3.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Coupled inductors 3"
+file = "ac/L6_coupled_3.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Transmission line 3"
+file = "tran/L6_tline_3.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode temp 3"
+file = "dc/L6_diode_temp_3.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Resistor ladder 4"
+file = "dc/L6_rladder_4.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC DC 4"
+file = "dc/L6_rc_dc_4.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC tran 4"
+file = "tran/L6_rc_tran_4.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RL tran 4"
+file = "tran/L6_rl_tran_4.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC AC 4"
+file = "ac/L6_rc_ac_4.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode bias 4"
+file = "dc/L6_diode_4.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L1 bias 4"
+file = "dc/L6_nmos_l1_4.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L2 bias 4"
+file = "dc/L6_nmos_l2_4.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L3 bias 4"
+file = "dc/L6_nmos_l3_4.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 NMOS 4"
+file = "dc/L6_bsim3_n_4.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM4 NMOS 4"
+file = "dc/L6_bsim4_n_4.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 TRAN 4"
+file = "tran/L6_bsim3_tran_4.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] VCCS 4"
+file = "dc/L6_vccs_4.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Coupled inductors 4"
+file = "ac/L6_coupled_4.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Transmission line 4"
+file = "tran/L6_tline_4.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode temp 4"
+file = "dc/L6_diode_temp_4.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Resistor ladder 5"
+file = "dc/L6_rladder_5.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC DC 5"
+file = "dc/L6_rc_dc_5.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC tran 5"
+file = "tran/L6_rc_tran_5.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RL tran 5"
+file = "tran/L6_rl_tran_5.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC AC 5"
+file = "ac/L6_rc_ac_5.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode bias 5"
+file = "dc/L6_diode_5.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L1 bias 5"
+file = "dc/L6_nmos_l1_5.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L2 bias 5"
+file = "dc/L6_nmos_l2_5.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L3 bias 5"
+file = "dc/L6_nmos_l3_5.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 NMOS 5"
+file = "dc/L6_bsim3_n_5.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM4 NMOS 5"
+file = "dc/L6_bsim4_n_5.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 TRAN 5"
+file = "tran/L6_bsim3_tran_5.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] VCCS 5"
+file = "dc/L6_vccs_5.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Coupled inductors 5"
+file = "ac/L6_coupled_5.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Transmission line 5"
+file = "tran/L6_tline_5.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode temp 5"
+file = "dc/L6_diode_temp_5.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Resistor ladder 6"
+file = "dc/L6_rladder_6.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC DC 6"
+file = "dc/L6_rc_dc_6.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC tran 6"
+file = "tran/L6_rc_tran_6.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RL tran 6"
+file = "tran/L6_rl_tran_6.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC AC 6"
+file = "ac/L6_rc_ac_6.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode bias 6"
+file = "dc/L6_diode_6.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L1 bias 6"
+file = "dc/L6_nmos_l1_6.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L2 bias 6"
+file = "dc/L6_nmos_l2_6.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L3 bias 6"
+file = "dc/L6_nmos_l3_6.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 NMOS 6"
+file = "dc/L6_bsim3_n_6.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM4 NMOS 6"
+file = "dc/L6_bsim4_n_6.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 TRAN 6"
+file = "tran/L6_bsim3_tran_6.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] VCCS 6"
+file = "dc/L6_vccs_6.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Coupled inductors 6"
+file = "ac/L6_coupled_6.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Transmission line 6"
+file = "tran/L6_tline_6.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode temp 6"
+file = "dc/L6_diode_temp_6.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Resistor ladder 7"
+file = "dc/L6_rladder_7.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC DC 7"
+file = "dc/L6_rc_dc_7.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC tran 7"
+file = "tran/L6_rc_tran_7.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RL tran 7"
+file = "tran/L6_rl_tran_7.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC AC 7"
+file = "ac/L6_rc_ac_7.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode bias 7"
+file = "dc/L6_diode_7.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L1 bias 7"
+file = "dc/L6_nmos_l1_7.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L2 bias 7"
+file = "dc/L6_nmos_l2_7.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L3 bias 7"
+file = "dc/L6_nmos_l3_7.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 NMOS 7"
+file = "dc/L6_bsim3_n_7.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM4 NMOS 7"
+file = "dc/L6_bsim4_n_7.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 TRAN 7"
+file = "tran/L6_bsim3_tran_7.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] VCCS 7"
+file = "dc/L6_vccs_7.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Coupled inductors 7"
+file = "ac/L6_coupled_7.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Transmission line 7"
+file = "tran/L6_tline_7.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode temp 7"
+file = "dc/L6_diode_temp_7.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Resistor ladder 8"
+file = "dc/L6_rladder_8.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC DC 8"
+file = "dc/L6_rc_dc_8.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC tran 8"
+file = "tran/L6_rc_tran_8.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RL tran 8"
+file = "tran/L6_rl_tran_8.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC AC 8"
+file = "ac/L6_rc_ac_8.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode bias 8"
+file = "dc/L6_diode_8.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L1 bias 8"
+file = "dc/L6_nmos_l1_8.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L2 bias 8"
+file = "dc/L6_nmos_l2_8.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L3 bias 8"
+file = "dc/L6_nmos_l3_8.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 NMOS 8"
+file = "dc/L6_bsim3_n_8.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM4 NMOS 8"
+file = "dc/L6_bsim4_n_8.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 TRAN 8"
+file = "tran/L6_bsim3_tran_8.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] VCCS 8"
+file = "dc/L6_vccs_8.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Coupled inductors 8"
+file = "ac/L6_coupled_8.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Transmission line 8"
+file = "tran/L6_tline_8.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode temp 8"
+file = "dc/L6_diode_temp_8.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Resistor ladder 9"
+file = "dc/L6_rladder_9.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC DC 9"
+file = "dc/L6_rc_dc_9.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC tran 9"
+file = "tran/L6_rc_tran_9.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RL tran 9"
+file = "tran/L6_rl_tran_9.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC AC 9"
+file = "ac/L6_rc_ac_9.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode bias 9"
+file = "dc/L6_diode_9.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L1 bias 9"
+file = "dc/L6_nmos_l1_9.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L2 bias 9"
+file = "dc/L6_nmos_l2_9.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L3 bias 9"
+file = "dc/L6_nmos_l3_9.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 NMOS 9"
+file = "dc/L6_bsim3_n_9.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM4 NMOS 9"
+file = "dc/L6_bsim4_n_9.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 TRAN 9"
+file = "tran/L6_bsim3_tran_9.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] VCCS 9"
+file = "dc/L6_vccs_9.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Coupled inductors 9"
+file = "ac/L6_coupled_9.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Transmission line 9"
+file = "tran/L6_tline_9.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode temp 9"
+file = "dc/L6_diode_temp_9.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Resistor ladder 10"
+file = "dc/L6_rladder_10.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC DC 10"
+file = "dc/L6_rc_dc_10.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC tran 10"
+file = "tran/L6_rc_tran_10.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RL tran 10"
+file = "tran/L6_rl_tran_10.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC AC 10"
+file = "ac/L6_rc_ac_10.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode bias 10"
+file = "dc/L6_diode_10.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L1 bias 10"
+file = "dc/L6_nmos_l1_10.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L2 bias 10"
+file = "dc/L6_nmos_l2_10.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L3 bias 10"
+file = "dc/L6_nmos_l3_10.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 NMOS 10"
+file = "dc/L6_bsim3_n_10.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM4 NMOS 10"
+file = "dc/L6_bsim4_n_10.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 TRAN 10"
+file = "tran/L6_bsim3_tran_10.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] VCCS 10"
+file = "dc/L6_vccs_10.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Coupled inductors 10"
+file = "ac/L6_coupled_10.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Transmission line 10"
+file = "tran/L6_tline_10.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode temp 10"
+file = "dc/L6_diode_temp_10.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Resistor ladder 11"
+file = "dc/L6_rladder_11.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC DC 11"
+file = "dc/L6_rc_dc_11.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC tran 11"
+file = "tran/L6_rc_tran_11.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RL tran 11"
+file = "tran/L6_rl_tran_11.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC AC 11"
+file = "ac/L6_rc_ac_11.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode bias 11"
+file = "dc/L6_diode_11.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L1 bias 11"
+file = "dc/L6_nmos_l1_11.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L2 bias 11"
+file = "dc/L6_nmos_l2_11.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] NMOS L3 bias 11"
+file = "dc/L6_nmos_l3_11.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 NMOS 11"
+file = "dc/L6_bsim3_n_11.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM4 NMOS 11"
+file = "dc/L6_bsim4_n_11.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM3 TRAN 11"
+file = "tran/L6_bsim3_tran_11.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] VCCS 11"
+file = "dc/L6_vccs_11.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Coupled inductors 11"
+file = "ac/L6_coupled_11.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Transmission line 11"
+file = "tran/L6_tline_11.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Diode temp 11"
+file = "dc/L6_diode_temp_11.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] Resistor ladder 12"
+file = "dc/L6_rladder_12.cir"
+abs = 0.01
+rel = 0.01
+
+[[circuit]]
+name = "[L6] RC DC 12"
+file = "dc/L6_rc_dc_12.cir"
+abs = 0.01
+rel = 0.01
