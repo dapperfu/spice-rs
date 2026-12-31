@@ -1,0 +1,13 @@
+[package]
+name = "sparse-eval"
+version = "0.1.0"
+edition = "2024"
+license = "MIT AND LGPL-2.1-or-later"
+description = "Compare sparse-rs KLU solutions against Markowitz"
+
+[[bin]]
+name = "sparse-eval"
+path = "src/main.rs"
+
+[dependencies]
+sparse-rs = { path = "../sparse-rs" }
