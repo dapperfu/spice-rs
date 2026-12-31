@@ -2,6 +2,7 @@
 members = [
     ".",
     "crates/sparse-rs",
+    "crates/spice-eval",
 ]
 resolver = "2"
 

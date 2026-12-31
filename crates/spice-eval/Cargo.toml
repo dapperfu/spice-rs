@@ -1,0 +1,13 @@
+[package]
+name = "spice-eval"
+version = "0.1.0"
+edition = "2024"
+license = "BSD-3-Clause AND MIT"
+description = "Compare spice-rs results against system ngspice 45.2"
+
+[[bin]]
+name = "spice-eval"
+path = "src/main.rs"
+
+[dependencies]
+spice-rs = { path = "../.." }

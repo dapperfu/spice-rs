@@ -58,6 +58,13 @@ name = "sparse-rs"
 version = "0.1.0"
 
 [[package]]
+name = "spice-eval"
+version = "0.1.0"
+dependencies = [
+ "spice-rs",
+]
+
+[[package]]
 name = "spice-rs"
 version = "0.1.0"
 dependencies = [
