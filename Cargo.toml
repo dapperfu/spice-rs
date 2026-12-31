@@ -2,6 +2,7 @@
 members = [
     ".",
     "crates/sparse-rs",
+    "crates/sparse-eval",
     "crates/spice-eval",
     "crates/spice-rs-wasm",
 ]
