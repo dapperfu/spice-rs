@@ -1,3 +1,10 @@
+[workspace]
+members = [
+    ".",
+    "crates/sparse-rs",
+]
+resolver = "2"
+
 [package]
 name = "spice-rs"
 version = "0.1.0"
@@ -9,7 +16,7 @@ description = "SPICE circuit simulator — faithful ngspice port in Rust"
 path = "src/lib.rs"
 
 [dependencies]
-sparse-rs = { path = "../sparse-rs" }
+sparse-rs = { path = "crates/sparse-rs" }
 num-complex = "0.4"
 thiserror = "2"
 
