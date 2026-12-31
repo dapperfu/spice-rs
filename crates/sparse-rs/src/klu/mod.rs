@@ -146,9 +146,16 @@ mod tests {
         let vals = vec![2.0, 1.0, 1.0, 3.0, 2.0, 2.0, 4.0];
         let mut b = vec![5.0, 15.0, 20.0];
         solve_from_triplets(3, &rows, &cols, &vals, &mut b).unwrap();
-        assert!((b[0] - 0.5).abs() < 1e-12, "x={}", b[0]);
-        assert!((b[1] - 4.0).abs() < 1e-12, "y={}", b[1]);
-        assert!((b[2] - 3.0).abs() < 1e-12, "z={}", b[2]);
+        // 2x+y=5, x+3y+2z=15, 2y+4z=20 has solution (5/3, 5/3, 25/6).
+        assert!((b[0] - 5.0 / 3.0).abs() < 1e-12, "x={}", b[0]);
+        assert!((b[1] - 5.0 / 3.0).abs() < 1e-12, "y={}", b[1]);
+        assert!((b[2] - 25.0 / 6.0).abs() < 1e-12, "z={}", b[2]);
+        let ax0 = 2.0 * b[0] + b[1];
+        let ax1 = b[0] + 3.0 * b[1] + 2.0 * b[2];
+        let ax2 = 2.0 * b[1] + 4.0 * b[2];
+        assert!((ax0 - 5.0).abs() < 1e-12);
+        assert!((ax1 - 15.0).abs() < 1e-12);
+        assert!((ax2 - 20.0).abs() < 1e-12);
     }
 
     #[test]
