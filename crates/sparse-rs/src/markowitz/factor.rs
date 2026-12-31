@@ -148,6 +148,7 @@ impl MarkowitzMatrix {
                 let diag = self.diag[row];
                 dest[row] *= self.elements[diag as usize].real;
                 let mult = dest[row];
+                self.elements[p_col as usize].real = mult;
                 let mut p_el = self.elements[diag as usize].next_in_col;
                 while p_el != NONE {
                     dest[self.elements[p_el as usize].row as usize] -=
@@ -213,6 +214,8 @@ impl MarkowitzMatrix {
                 );
                 dest_re[row] = mre;
                 dest_im[row] = mim;
+                self.elements[p_col as usize].real = mre;
+                self.elements[p_col as usize].imag = mim;
                 let mut p_el = self.elements[diag as usize].next_in_col;
                 while p_el != NONE {
                     let r = self.elements[p_el as usize].row as usize;
