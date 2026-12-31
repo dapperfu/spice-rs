@@ -1,0 +1,12 @@
+[L5] Differential Pair
+VDD vdd 0 5
+VIN1 in1 0 1.5
+VIN2 in2 0 1.5
+RD1 vdd o1 5k
+RD2 vdd o2 5k
+M1 o1 in1 s 0 NMOD W=20u L=1u
+M2 o2 in2 s 0 NMOD W=20u L=1u
+ISS s 0 200u
+.model NMOD NMOS (LEVEL=1 VTO=0.7 KP=110u)
+.op
+.end
