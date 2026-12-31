@@ -146,7 +146,7 @@ impl<'a> Parser<'a> {
         loop {
             self.skip_inline_ws();
             match self.peek() {
-                None | Some('}') | Some('{') | Some('\n') => break,
+                None | Some('}') | Some('{') | Some('\n') | Some(';') => break,
                 Some(_) => {
                     // property if ident followed by '='
                     let save = self.i;
@@ -166,6 +166,9 @@ impl<'a> Parser<'a> {
             }
         }
         self.skip_inline_ws();
+        if self.peek() == Some(';') {
+            self.bump();
+        }
         if self.peek() == Some('\n') {
             // A newline ends a node unless a child block follows on the next line.
             let save = self.i;
