@@ -309,8 +309,8 @@ fn compare_maps(
     abs_tol: f64,
     rel_tol: f64,
 ) -> (f64, f64, bool, Vec<String>) {
-    let mut max_abs = 0.0;
-    let mut max_rel = 0.0;
+    let mut max_abs: f64 = 0.0;
+    let mut max_rel: f64 = 0.0;
     let mut identical = true;
     let mut detail = Vec::new();
     let mut keys: Vec<String> = spice.keys().cloned().collect();
