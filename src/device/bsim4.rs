@@ -958,41 +958,38 @@ fn bsim4_temperature(dev: &mut Bsim4, temp: f64, tnom_arg: f64) {
 /// DEVfetlim — port from devsup.c
 fn dev_fetlim(mut vnew: f64, vold: f64, vto: f64) -> f64 {
     let vtsthi = (2.0 * (vold - vto)).abs() + 2.0;
-    let vtstlo = vtsthi / 2.0 + 2.0;
+    let vtstlo = (vold - vto).abs() + 1.0;
     let vtox = vto + 3.5;
     let delv = vnew - vold;
+
     if vold >= vto {
         if vold >= vtox {
             if delv <= 0.0 {
                 if vnew >= vtox {
-                    // no change
-                } else if vnew >= vto {
-                    vnew = vto + (vnew - vto).max(0.0);
-                    vnew = vnew.max(vold - vtstlo);
+                    if -delv > vtstlo { vnew = vold - vtstlo; }
                 } else {
-                    vnew = vto;
-                    vnew = vnew.max(vold - vtstlo);
+                    vnew = f64::max(vnew, vto + 2.0);
                 }
             } else {
-                vnew = vnew.min(vold + vtsthi);
+                if delv >= vtsthi { vnew = vold + vtsthi; }
             }
         } else {
             if delv <= 0.0 {
-                vnew = vnew.max(vto - 0.5);
+                vnew = f64::max(vnew, vto - 0.5);
             } else {
-                vnew = vnew.min(vto + 4.0);
+                vnew = f64::min(vnew, vto + 4.0);
             }
         }
     } else {
         if delv <= 0.0 {
-            if vnew >= vto - 0.5 {
-                // no change
-            } else {
-                vnew = (-vnew - 1.0).max(-(vold + 0.5)).max(vto - 0.5);
-                vnew = -vnew - 1.0;
-            }
+            if -delv > vtsthi { vnew = vold - vtsthi; }
         } else {
-            vnew = vnew.min(vto + 0.5);
+            let vtemp = vto + 0.5;
+            if vnew <= vtemp {
+                if delv > vtstlo { vnew = vold + vtstlo; }
+            } else {
+                vnew = vtemp;
+            }
         }
     }
     vnew
@@ -1001,19 +998,12 @@ fn dev_fetlim(mut vnew: f64, vold: f64, vto: f64) -> f64 {
 /// DEVlimvds — port from devsup.c
 fn dev_limvds(vnew: f64, vold: f64) -> f64 {
     if vold >= 3.5 {
-        if vnew > vold {
-            vnew.min(3.0 * vold + 2.0)
-        } else if vnew < 3.5 {
-            3.5_f64.max(vold - 3.5)
-        } else {
-            vnew
-        }
+        if vnew > vold { f64::min(vnew, 3.0 * vold + 2.0) }
+        else if vnew < 3.5 { f64::max(vnew, 2.0) }
+        else { vnew }
     } else {
-        if vnew > vold {
-            vnew.min(4.0)
-        } else {
-            vnew.max(-0.5)
-        }
+        if vnew > vold { f64::min(vnew, 4.0) }
+        else { f64::max(vnew, -0.5) }
     }
 }
 
@@ -1171,20 +1161,17 @@ fn bsim4_load(
     let big_vds: f64;
     let big_vgs: f64;
     let big_vbs: f64;
-    let big_vdb: f64;
 
     if vds >= 0.0 {
         dev.mode = 1;
         big_vds = vds;
         big_vgs = vgs;
         big_vbs = vbs;
-        big_vdb = vds - vbs;
     } else {
         dev.mode = -1;
         big_vds = -vds;
         big_vgs = vgd;
         big_vbs = vbd;
-        big_vdb = -vbs;
     }
 
     // --- Effective bias and material constants (mtrlMod=0) ---
@@ -1384,7 +1371,7 @@ fn bsim4_load(
     t1 = EPSSI; // mtrlMod=0
 
     let (vgs_eff_s, dvgs_eff_dvg_s) =
-        bsim4_poly_depletion(t0, p.ngate, t1, m.coxe, big_vgs);
+        bsim4_poly_depletion(t0, p.ngate, t1, m.coxe, vgs);
     let (vgd_eff_s, dvgd_eff_dvg_s) =
         bsim4_poly_depletion(t0, p.ngate, t1, m.coxe, vgd);
 
@@ -1905,6 +1892,9 @@ fn bsim4_load(
     let d_vaclm_d_vd: f64;
     let d_vaclm_d_vb: f64;
     let mut cclm: f64;
+    let d_cclm_d_vg: f64;
+    let d_cclm_d_vd: f64;
+    let d_cclm_d_vb: f64;
     if p.pclm > MIN_EXP && diff_vds > 1.0e-10 {
         t0 = 1.0 + rds * idl;
         let d_t0_d_vg_cl = d_rds_d_vg * idl + rds * d_idl_d_vg;
@@ -1916,11 +1906,11 @@ fn bsim4_load(
         let d_t1_d_vd_cl = (d_vdsat_d_vd - t2 * d_esat_l_d_vd / leff) / esat;
         let d_t1_d_vb_cl = (d_vdsat_d_vb - t2 * d_esat_l_d_vb / leff) / esat;
         cclm = fp * pvag_term * t0 * t1 / (p.pclm * p.litl);
-        let d_cclm_d_vg = cclm * (d_fp_d_vg / fp + d_pvag_d_vg / pvag_term
+        d_cclm_d_vg = cclm * (d_fp_d_vg / fp + d_pvag_d_vg / pvag_term
             + d_t0_d_vg_cl / t0 + d_t1_d_vg_cl / t1);
-        let d_cclm_d_vb = cclm * (d_pvag_d_vb / pvag_term + d_t0_d_vb_cl / t0
+        d_cclm_d_vb = cclm * (d_pvag_d_vb / pvag_term + d_t0_d_vb_cl / t0
             + d_t1_d_vb_cl / t1);
-        let d_cclm_d_vd = cclm * (d_pvag_d_vd / pvag_term + d_t0_d_vd_cl / t0
+        d_cclm_d_vd = cclm * (d_pvag_d_vd / pvag_term + d_t0_d_vd_cl / t0
             + d_t1_d_vd_cl / t1);
         vaclm = cclm * diff_vds;
         d_vaclm_d_vg = d_cclm_d_vg * diff_vds - d_vdseff_d_vg * cclm;
@@ -1929,6 +1919,7 @@ fn bsim4_load(
     } else {
         vaclm = MAX_EXP; cclm = MAX_EXP;
         d_vaclm_d_vg = 0.0; d_vaclm_d_vd = 0.0; d_vaclm_d_vb = 0.0;
+        d_cclm_d_vg = 0.0; d_cclm_d_vd = 0.0; d_cclm_d_vb = 0.0;
     }
 
     // VADIBL
@@ -2039,9 +2030,9 @@ fn bsim4_load(
     let d_t0_d_vd_va = d_va_d_vd / va - d_vasat_d_vd / vasat;
     t1 = t0 / cclm;
     t9 = 1.0 + t1;
-    let d_t9_d_vg_va = (d_t0_d_vg_va) / cclm;
-    let d_t9_d_vb_va = (d_t0_d_vb_va) / cclm;
-    let d_t9_d_vd_va = (d_t0_d_vd_va) / cclm;
+    let d_t9_d_vg_va = (d_t0_d_vg_va - t1 * d_cclm_d_vg) / cclm;
+    let d_t9_d_vb_va = (d_t0_d_vb_va - t1 * d_cclm_d_vb) / cclm;
+    let d_t9_d_vd_va = (d_t0_d_vd_va - t1 * d_cclm_d_vd) / cclm;
     d_idsa_d_vg = d_idsa_d_vg * t9 + idsa * d_t9_d_vg_va;
     d_idsa_d_vb = d_idsa_d_vb * t9 + idsa * d_t9_d_vb_va;
     d_idsa_d_vd = d_idsa_d_vd * t9 + idsa * d_t9_d_vd_va;
@@ -2119,10 +2110,15 @@ fn bsim4_load(
     dev.gmbs = gmb;
 
     // --- GIDL/GISL (gidlMod=0, simplified: zero for typical test circuits) ---
+    /*
+     * Purpose: Evaluate GIDL at the drain terminal and GISL at the source terminal in both modes.
+     * Rationale: b4ld.c uses vds, vbd and vbs here, not the drain/source-exchanged Vds and Vbs.
+     * Reference: ngspice/src/spicelib/devices/bsim4/b4ld.c, GIDL/GISL Models
+     */
     let t0_gidl = 3.0 * toxe; // mtrlMod=0
     // Calculate GIDL
-    let t1_g = (big_vds - vgs_eff_s - p.egidl) / t0_gidl;
-    if p.agidl <= 0.0 || p.bgidl <= 0.0 || t1_g <= 0.0 || p.cgidl <= 0.0 || big_vdb <= 0.0 {
+    let t1_g = (vds - vgs_eff_s - p.egidl) / t0_gidl;
+    if p.agidl <= 0.0 || p.bgidl <= 0.0 || t1_g <= 0.0 || p.cgidl <= 0.0 || vbd > 0.0 {
         dev.igidl = 0.0; dev.ggidld = 0.0; dev.ggidlg = 0.0; dev.ggidlb = 0.0;
     } else {
         let d_t1_d_vd = 1.0 / t0_gidl;
@@ -2138,8 +2134,8 @@ fn bsim4_load(
             let gg = ig * d_t1_d_vg;
             (ig * t1_g, gd, gg)
         };
-        let t4_g = big_vdb * big_vdb;
-        let t5_g = -big_vdb * t4_g;
+        let t4_g = vbd * vbd;
+        let t5_g = -vbd * t4_g;
         let t6_g = p.cgidl + t5_g;
         let t7_g = t5_g / t6_g;
         let t8_g = 3.0 * p.cgidl * t4_g / t6_g / t6_g;
@@ -2153,8 +2149,8 @@ fn bsim4_load(
     // Calculate GISL
     let vgd_eff_for_gisl = vgd_eff_s;
     let dvgd_eff_dvg_for_gisl = dvgd_eff_dvg_s;
-    let t1_gs = (-big_vds - vgd_eff_for_gisl - p.egisl) / t0_gidl;
-    if p.agisl <= 0.0 || p.bgisl <= 0.0 || t1_gs <= 0.0 || p.cgisl <= 0.0 || big_vbs > 0.0 {
+    let t1_gs = (-vds - vgd_eff_for_gisl - p.egisl) / t0_gidl;
+    if p.agisl <= 0.0 || p.bgisl <= 0.0 || t1_gs <= 0.0 || p.cgisl <= 0.0 || vbs > 0.0 {
         dev.igisl = 0.0; dev.ggisls = 0.0; dev.ggislg = 0.0; dev.ggislb = 0.0;
     } else {
         let d_t1_d_vd = 1.0 / t0_gidl;
@@ -2168,8 +2164,8 @@ fn bsim4_load(
             let ig = p.agisl * p.weff_cj * 3.720075976e-44;
             (ig * t1_gs, ig * d_t1_d_vd, ig * d_t1_d_vg)
         };
-        let t4_gs = big_vbs * big_vbs;
-        let t5_gs = -big_vbs * t4_gs;
+        let t4_gs = vbs * vbs;
+        let t5_gs = -vbs * t4_gs;
         let t6_gs = p.cgisl + t5_gs;
         let t7_gs = t5_gs / t6_gs;
         let t8_gs = 3.0 * p.cgisl * t4_gs / t6_gs / t6_gs;
@@ -2252,14 +2248,23 @@ fn bsim4_load(
         gbspb = 0.0;
         gbspsp = 0.0;
     } else {
-        big_gm = dev.gm;
-        big_gmbs = dev.gmbs;
+        /*
+         * Purpose: Stamp the channel and bulk currents with drain and source exchanged.
+         * Rationale: Gm and Gmbs change sign because they are controlled from the drain. The impact-ionization current moves to the source node.
+         * Reference: ngspice/src/spicelib/devices/bsim4/b4ld.c, line900
+         */
+        big_gm = -dev.gm;
+        big_gmbs = -dev.gmbs;
         fwd_sum = 0.0;
-        rev_sum = big_gm + big_gmbs;
+        rev_sum = -(big_gm + big_gmbs);
 
         ceqdrn = -tp * (cdrain + dev.gds * vds + big_gm * vgd + big_gmbs * vbd);
-        ceqbd = tp * (dev.csub + dev.igidl + dev.igisl);
-        ceqbs = 0.0;
+        ceqbs = tp * (dev.csub + dev.igisl
+            + (dev.gbds + dev.ggisls) * vds
+            - (dev.gbgs + dev.ggislg) * vgd
+            - (dev.gbbs + dev.ggislb) * vbd);
+        ceqbd = tp * (dev.igidl - dev.ggidld * vds
+            - dev.ggidlg * vgs - dev.ggidlb * vbs);
 
         gbbdp = dev.gbds + dev.gbgs + dev.gbbs;
         gbbsp = -(dev.gbds);
@@ -2268,9 +2273,9 @@ fn bsim4_load(
         gbdpb = 0.0;
         gbdpsp = 0.0;
         gbspg = dev.gbgs;
-        gbspdp = dev.gbds;
+        gbspsp = dev.gbds;
         gbspb = dev.gbbs;
-        gbspsp = -(gbspg + gbspdp + gbspb);
+        gbspdp = -(gbspg + gbspsp + gbspb);
     }
 
     // No igcMod, no igbMod
