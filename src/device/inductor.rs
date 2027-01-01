@@ -82,6 +82,15 @@ impl Device for Inductor {
         &self.name
     }
 
+    fn set_time_step(&mut self, step: &crate::device::TimeStep) {
+        self.ag = step.ag;
+        self.order = step.order;
+    }
+
+    fn truncation_states(&self) -> Vec<usize> {
+        vec![self.flux_offset()]
+    }
+
     fn setup(&mut self, states: &mut StateVectors) -> usize {
         self.state_offset = states.allocate(IND_NUM_STATES);
         IND_NUM_STATES

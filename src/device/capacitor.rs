@@ -62,6 +62,15 @@ impl Device for Capacitor {
 
     fn name(&self) -> &str { &self.name }
 
+    fn set_time_step(&mut self, step: &crate::device::TimeStep) {
+        self.ag = step.ag;
+        self.order = step.order;
+    }
+
+    fn truncation_states(&self) -> Vec<usize> {
+        vec![self.qcap()]
+    }
+
     fn setup_matrix(&mut self, mna: &mut crate::mna::MnaSystem) {
         let p = self.pos_node; let n = self.neg_node;
         mna.make_element(p, p); mna.make_element(n, n);

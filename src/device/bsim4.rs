@@ -738,6 +738,17 @@ impl Bsim4 {
 impl Device for Bsim4 {
     fn as_any(&self) -> &dyn std::any::Any { self }
     fn as_any_mut(&mut self) -> &mut dyn std::any::Any { self }
+
+    fn set_time_step(&mut self, step: &crate::device::TimeStep) {
+        self.ag = step.ag;
+        self.order = step.order;
+        self.delta = step.delta;
+        self.delta_old1 = step.delta_old1;
+    }
+
+    fn truncation_states(&self) -> Vec<usize> {
+        self.qcap_offsets().to_vec()
+    }
     fn name(&self) -> &str { &self.name }
 
     /// BSIM4getic (b4getic.c): propagate .IC node voltages to device ICs.

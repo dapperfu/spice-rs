@@ -82,6 +82,12 @@ impl Device for VoltageSource {
 
     fn name(&self) -> &str { &self.name }
 
+    fn set_time_step(&mut self, step: &crate::device::TimeStep) {
+        self.time = step.time;
+        self.step = step.step;
+        self.final_time = step.final_time;
+    }
+
     fn setup_matrix(&mut self, mna: &mut crate::mna::MnaSystem) {
         let p = self.pos_node; let n = self.neg_node; let b = self.branch_eq;
         mna.make_element(p, b); mna.make_element(n, b);
