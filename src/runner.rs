@@ -29,6 +29,28 @@ pub fn apply_options(config: &mut SimConfig, parsed: &ParseResult) {
     if let Some(reltol) = parsed.reltol {
         config.reltol = reltol;
     }
+    if let Some(gmin) = parsed.gmin {
+        config.gmin = gmin;
+    }
+    if let Some(method) = parsed.method {
+        config.method = method;
+    }
+}
+
+/// Make a parsed circuit ready for an analysis: state storage, coupled inductors, temperature and `.NODESET`.
+pub fn prepare(parsed: &mut ParseResult, config: &SimConfig) -> Result<(), String> {
+    parsed.circuit.setup();
+    resolve_coupled_inductors(&mut parsed.circuit, &parsed.k_specs)
+        .map_err(|e| format!("K element resolution failed: {e}"))?;
+    parsed.circuit.temperature(config);
+
+    // Apply .NODESET values to circuit nodes
+    for (name, val) in &parsed.nodeset_nodes {
+        if let Some(eq) = parsed.circuit.find_node(name) {
+            parsed.circuit.nodes[eq].nodeset = Some(*val);
+        }
+    }
+    Ok(())
 }
 
 /// Run a simulation from a netlist string.
@@ -44,17 +66,7 @@ pub fn run_netlist(netlist: &str) -> Result<(HashMap<String, f64>, Analysis), St
 
     apply_options(&mut config, &parsed);
 
-    parsed.circuit.setup();
-    resolve_coupled_inductors(&mut parsed.circuit, &parsed.k_specs)
-        .map_err(|e| format!("K element resolution failed: {e}"))?;
-    parsed.circuit.temperature(&config);
-
-    // Apply .NODESET values to circuit nodes
-    for (name, val) in &parsed.nodeset_nodes {
-        if let Some(eq) = parsed.circuit.find_node(name) {
-            parsed.circuit.nodes[eq].nodeset = Some(*val);
-        }
-    }
+    prepare(&mut parsed, &config)?;
 
     match &parsed.analysis {
         Analysis::Op => {
@@ -67,12 +79,12 @@ pub fn run_netlist(netlist: &str) -> Result<(HashMap<String, f64>, Analysis), St
             let values = extract_node_values(&parsed.circuit, &sim.mna.rhs_old);
             Ok((values, parsed.analysis))
         }
-        Analysis::Tran { step, stop, uic } => {
+        Analysis::Tran { step, stop, max_step, uic } => {
             let step = *step;
             let stop = *stop;
             let uic = *uic;
 
-            let result = transient(&mut parsed.circuit, &config, step, stop, None, 50, uic, &parsed.ic_nodes)
+            let result = transient(&mut parsed.circuit, &config, step, stop, *max_step, 50, uic, &parsed.ic_nodes)
                 .map_err(|e| format!("Transient failed: {e}"))?;
 
             // Return last timepoint values
@@ -191,21 +203,11 @@ pub fn run_netlist_tran_waveform_with(netlist: &str, trace: crate::config::Trace
     let mut config = SimConfig::default();
     config.trace = trace;
     apply_options(&mut config, &parsed);
-    parsed.circuit.setup();
-    resolve_coupled_inductors(&mut parsed.circuit, &parsed.k_specs)
-        .map_err(|e| format!("K element resolution failed: {e}"))?;
-    parsed.circuit.temperature(&config);
-
-    // Apply .NODESET values to circuit nodes
-    for (name, val) in &parsed.nodeset_nodes {
-        if let Some(eq) = parsed.circuit.find_node(name) {
-            parsed.circuit.nodes[eq].nodeset = Some(*val);
-        }
-    }
+    prepare(&mut parsed, &config)?;
 
     match &parsed.analysis {
-        Analysis::Tran { step, stop, uic } => {
-            let result = transient(&mut parsed.circuit, &config, *step, *stop, None, 50, *uic, &parsed.ic_nodes)
+        Analysis::Tran { step, stop, max_step, uic } => {
+            let result = transient(&mut parsed.circuit, &config, *step, *stop, *max_step, 50, *uic, &parsed.ic_nodes)
                 .map_err(|e| format!("Transient failed: {e}"))?;
 
             // Build node name list
@@ -243,17 +245,7 @@ pub fn run_netlist_conductances(netlist: &str) -> Result<Vec<(String, Vec<(Strin
     let mut parsed = parse_netlist(netlist)?;
     let mut config = SimConfig::default();
     apply_options(&mut config, &parsed);
-    parsed.circuit.setup();
-    resolve_coupled_inductors(&mut parsed.circuit, &parsed.k_specs)
-        .map_err(|e| format!("K element resolution failed: {e}"))?;
-    parsed.circuit.temperature(&config);
-
-    // Apply .NODESET values to circuit nodes
-    for (name, val) in &parsed.nodeset_nodes {
-        if let Some(eq) = parsed.circuit.find_node(name) {
-            parsed.circuit.nodes[eq].nodeset = Some(*val);
-        }
-    }
+    prepare(&mut parsed, &config)?;
 
     let _ = crate::analysis::dc::dc_operating_point(&mut parsed.circuit, &config)
         .map_err(|e| format!("DC OP failed: {e}"))?;
@@ -282,17 +274,7 @@ pub fn run_netlist_translate(netlist: &str) -> Result<Vec<usize>, String> {
     let mut parsed = parse_netlist(netlist)?;
     let mut config = SimConfig::default();
     apply_options(&mut config, &parsed);
-    parsed.circuit.setup();
-    resolve_coupled_inductors(&mut parsed.circuit, &parsed.k_specs)
-        .map_err(|e| format!("K element resolution failed: {e}"))?;
-    parsed.circuit.temperature(&config);
-
-    // Apply .NODESET values to circuit nodes
-    for (name, val) in &parsed.nodeset_nodes {
-        if let Some(eq) = parsed.circuit.find_node(name) {
-            parsed.circuit.nodes[eq].nodeset = Some(*val);
-        }
-    }
+    prepare(&mut parsed, &config)?;
     let size = parsed.circuit.num_equations() - 1;
     let mut sim = crate::solver::SimState::new(size, &config);
     for device in &mut parsed.circuit.devices {
@@ -309,17 +291,7 @@ pub fn run_netlist_pivot(netlist: &str) -> Result<(Vec<usize>, Vec<usize>), Stri
     let mut parsed = parse_netlist(netlist)?;
     let mut config = SimConfig::default();
     apply_options(&mut config, &parsed);
-    parsed.circuit.setup();
-    resolve_coupled_inductors(&mut parsed.circuit, &parsed.k_specs)
-        .map_err(|e| format!("K element resolution failed: {e}"))?;
-    parsed.circuit.temperature(&config);
-
-    // Apply .NODESET values to circuit nodes
-    for (name, val) in &parsed.nodeset_nodes {
-        if let Some(eq) = parsed.circuit.find_node(name) {
-            parsed.circuit.nodes[eq].nodeset = Some(*val);
-        }
-    }
+    prepare(&mut parsed, &config)?;
 
     let sim = crate::analysis::dc::dc_operating_point(&mut parsed.circuit, &config)
         .map_err(|e| format!("DC OP failed: {e}"))?;
@@ -334,17 +306,7 @@ pub fn run_netlist_dc_op_profiled(netlist: &str) -> Result<(HashMap<String, f64>
     let mut parsed = parse_netlist(netlist)?;
     let mut config = SimConfig::default();
     apply_options(&mut config, &parsed);
-    parsed.circuit.setup();
-    resolve_coupled_inductors(&mut parsed.circuit, &parsed.k_specs)
-        .map_err(|e| format!("K element resolution failed: {e}"))?;
-    parsed.circuit.temperature(&config);
-
-    // Apply .NODESET values to circuit nodes
-    for (name, val) in &parsed.nodeset_nodes {
-        if let Some(eq) = parsed.circuit.find_node(name) {
-            parsed.circuit.nodes[eq].nodeset = Some(*val);
-        }
-    }
+    prepare(&mut parsed, &config)?;
 
     config.trace.profile = true;
 

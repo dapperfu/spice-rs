@@ -1,6 +1,6 @@
 //! Minimal SPICE netlist parser — enough for L1/L2 eval circuits.
 //!
-//! Handles: R, C, L, V, I, E, G, F, H, T + .OP, .TRAN, .END
+//! Handles: R, C, L, V, I, E, G, F, H, T, S, B + .OP, .TRAN, .END
 //! Value suffixes: T, G, MEG, k, m, u, n, p, f
 
 use std::collections::HashMap;
@@ -16,6 +16,11 @@ use crate::device::resistor::Resistor;
 use crate::device::vccs::Vccs;
 use crate::device::vcvs::Vcvs;
 use crate::device::vsource::VoltageSource;
+use crate::config::IntegrationMethod;
+use crate::device::behavioral::{BehavioralSource, Input};
+use crate::device::switch::{Switch, SwitchModel};
+use crate::expression::{rename_reads, Expression, Quantity};
+use crate::netlist::{assignments, define, is_param, substitute, Parameters};
 use crate::waveform::Waveform;
 use crate::constants::{CHARGE, KoverQ};
 const EPSSIL: f64 = 11.7 * 8.854214871e-12;
@@ -24,7 +29,8 @@ const EPSSIL: f64 = 11.7 * 8.854214871e-12;
 #[derive(Debug, Clone)]
 pub enum Analysis {
     Op,
-    Tran { step: f64, stop: f64, uic: bool },
+    /// `.TRAN step stop [start [max_step]] [UIC]`
+    Tran { step: f64, stop: f64, max_step: Option<f64>, uic: bool },
     /// DC sweep: `.DC srcname start stop step [src2 start2 stop2 step2]`
     DcSweep {
         src1: String,
@@ -131,6 +137,10 @@ pub struct ParseResult {
     pub vntol: Option<f64>,
     /// .OPTIONS RELTOL (CKTreltol)
     pub reltol: Option<f64>,
+    /// .OPTIONS GMIN (CKTgmin)
+    pub gmin: Option<f64>,
+    /// .OPTIONS METHOD (CKTintegrateMethod)
+    pub method: Option<IntegrationMethod>,
 }
 
 /// Intermediate parsed device spec — collected during parsing, then instantiated
@@ -171,6 +181,8 @@ enum DeviceSpec {
            model: crate::device::jfet::JfetModel, area: f64, model_name: String },
     TLine { name: String, p1: usize, n1: usize, p2: usize, n2: usize,
             z0: f64, td: f64, td_given: bool, nl: f64, freq: f64 },
+    Switch { name: String, n1: usize, n2: usize, cp: usize, cn: usize, model: SwitchModel, on: bool, model_name: String },
+    Behavioral { name: String, n1: usize, n2: usize, voltage: bool, expression: Expression },
 }
 
 impl DeviceSpec {
@@ -193,6 +205,8 @@ impl DeviceSpec {
             DeviceSpec::Bsim3 { .. }          => 5,   // BSIM3
             DeviceSpec::Bsim4 { .. }          => 10,  // BSIM4
             DeviceSpec::Resistor { .. }       => 42,  // RES
+            DeviceSpec::Behavioral { .. }     => 1,   // ASRC
+            DeviceSpec::Switch { .. }         => 44,  // SW
             DeviceSpec::TLine { .. }          => 45,  // TRA
             DeviceSpec::Vccs { .. }           => 48,  // VCCS
             DeviceSpec::Vcvs { .. }           => 49,  // VCVS
@@ -210,7 +224,8 @@ impl DeviceSpec {
             DeviceSpec::Mosfet3 { model_name, .. } |
             DeviceSpec::Bsim3 { model_name, .. } |
             DeviceSpec::Bsim4 { model_name, .. } |
-            DeviceSpec::Jfet { model_name, .. } => Some(model_name),
+            DeviceSpec::Jfet { model_name, .. } |
+            DeviceSpec::Switch { model_name, .. } => Some(model_name),
             _ => None,
         }
     }
@@ -279,6 +294,8 @@ fn join_continuation_lines(netlist: &str) -> String {
 struct SubcktDef {
     /// Interface pin names (formal parameters).
     pins: Vec<String>,
+    /// `name=default` text after the pins.
+    parameters: String,
     /// Lines inside the subcircuit body (between .SUBCKT and .ENDS).
     body: Vec<String>,
 }
@@ -288,7 +305,7 @@ struct SubcktDef {
 /// This is a textual preprocessing step that runs BEFORE the main parse.
 /// Each X instance is replaced by the subcircuit body with:
 /// - Interface pins mapped to the instance's connections
-/// - Internal nodes prefixed with `scname.` (where scname is the X line name minus 'X')
+/// - Internal nodes prefixed with `scname.` (where scname is the X line name)
 /// - Device names prefixed with `scname.`
 /// - Model names inside .SUBCKT prefixed with `scname:`
 /// - "0" is treated as a global node and never prefixed
@@ -306,19 +323,13 @@ fn expand_subcircuits(lines: &[String]) -> Result<Vec<String>, String> {
 
         if upper.starts_with(".SUBCKT") {
             // Parse .SUBCKT name pin1 pin2 ...
-            let parts: Vec<&str> = line.split_whitespace().collect();
+            let (head, parameters) = split_parameters(&line);
+            let parts: Vec<&str> = head.split_whitespace().collect();
             if parts.len() < 2 {
                 return Err(format!("Invalid .SUBCKT line: {line}"));
             }
             let subckt_name = parts[1].to_uppercase();
-            // Pins are everything after the name, stopping at PARAMS: or end
-            let mut pins = Vec::new();
-            for &p in &parts[2..] {
-                if p.to_uppercase().starts_with("PARAMS:") {
-                    break;
-                }
-                pins.push(p.to_uppercase());
-            }
+            let pins = parts[2..].iter().map(|p| p.to_uppercase()).collect();
 
             // Collect body lines until .ENDS
             let mut body = Vec::new();
@@ -344,77 +355,84 @@ fn expand_subcircuits(lines: &[String]) -> Result<Vec<String>, String> {
             // i now points to the .ENDS line, skip it
             i += 1;
 
-            subckt_defs.insert(subckt_name, SubcktDef { pins, body });
+            subckt_defs.insert(subckt_name, SubcktDef { pins, parameters, body });
         } else {
             main_deck.push(line);
             i += 1;
         }
     }
 
-    if subckt_defs.is_empty() {
-        return Ok(main_deck);
-    }
-
-    // Recursively expand nested subcircuits within definitions.
-    // Iterate until no more X instances are found within any definition.
-    let max_passes = 100;
-    for _ in 0..max_passes {
-        let mut any_expanded = false;
-        let names: Vec<String> = subckt_defs.keys().cloned().collect();
-        for name in &names {
-            let def = subckt_defs[name].clone();
-            let expanded = expand_x_instances(&def.body, &subckt_defs)?;
-            if expanded != def.body {
-                any_expanded = true;
-                subckt_defs.get_mut(name).unwrap().body = expanded;
-            }
-        }
-        if !any_expanded {
-            break;
+    let mut scope = Scope::default();
+    for line in &main_deck {
+        if is_param(line) {
+            define(line, &mut scope.parameters)?;
+        } else if line.to_uppercase().starts_with(".GLOBAL") {
+            scope.globals.extend(line.split_whitespace().skip(1).map(|n| (n.to_uppercase(), n.to_string())));
         }
     }
-
-    // Pass 2: expand X instances in the main deck.
-    let result = expand_x_instances(&main_deck, &subckt_defs)?;
+    let mut result = Vec::new();
+    expand_x_instances(&main_deck, &subckt_defs, &scope, &scope, 0, &mut result)?;
     Ok(result)
 }
 
-/// Expand all X instances in a list of lines using the given subcircuit definitions.
+/// What a name means at one place of the hierarchy.
+#[derive(Debug, Clone, Default)]
+struct Scope {
+    parameters: Parameters,
+    /// Nodes of `.GLOBAL`, upper case to the spelling in the main deck.
+    globals: HashMap<String, String>,
+    /// Models defined in the enclosing subcircuits, upper case to the expanded name.
+    models: HashMap<String, String>,
+}
+
+/// Split a `.SUBCKT` or X line before its `name=value` part.
+fn split_parameters(line: &str) -> (String, String) {
+    if let Some(at) = line.to_uppercase().find("PARAMS:") {
+        return (line[..at].trim().to_string(), line[at + "PARAMS:".len()..].trim().to_string());
+    }
+    let Some(equals) = line.find('=') else { return (line.to_string(), String::new()) };
+    let before = line[..equals].trim_end();
+    let at = before.rfind(char::is_whitespace).unwrap_or(0);
+    (before[..at].trim().to_string(), line[at..].trim().to_string())
+}
+
+/// Purpose: Expand all X instances in `lines`, whose names belong to `scope`, and append the result to `out`.
+/// Rationale: Expansion goes from the outside in, because the parameters of an inner instance can depend on those of the outer one.
 fn expand_x_instances(
     lines: &[String],
     subckt_defs: &HashMap<String, SubcktDef>,
-) -> Result<Vec<String>, String> {
-    let mut result = Vec::new();
+    global: &Scope,
+    scope: &Scope,
+    depth: usize,
+    out: &mut Vec<String>,
+) -> Result<(), String> {
+    const DEEPEST: usize = 100;
+    if depth > DEEPEST {
+        return Err("subcircuits are nested too deeply, or contain themselves".to_string());
+    }
 
     for line in lines {
         let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('*') {
-            result.push(line.clone());
+        if trimmed.is_empty() || trimmed.starts_with('*') || is_param(trimmed) {
+            out.push(line.clone());
+            continue;
+        }
+        let line = substitute(trimmed, &scope.parameters)?;
+        if !line.starts_with(['x', 'X']) {
+            out.push(line);
             continue;
         }
 
-        let parts: Vec<&str> = trimmed.split_whitespace().collect();
-        if parts.is_empty() {
-            result.push(line.clone());
-            continue;
-        }
-
-        let first_char = parts[0].chars().next().unwrap_or(' ').to_ascii_uppercase();
-        if first_char != 'X' {
-            result.push(line.clone());
-            continue;
-        }
-
-        // X instance line: Xname node1 node2 ... subckt_name
+        // X instance line: Xname node1 node2 ... subckt_name [name=value ...]
+        let (head, arguments) = split_parameters(&line);
+        let parts: Vec<&str> = head.split_whitespace().collect();
         if parts.len() < 3 {
             return Err(format!("Invalid X instance: {trimmed}"));
         }
 
         let inst_name = parts[0]; // e.g., "X1"
-        // scname = instance name without leading 'X' (ngspice convention)
-        let scname = &inst_name[1..];
 
-        // The subcircuit name is the LAST token on the line
+        // The subcircuit name is the last token before the parameters
         let subckt_name = parts[parts.len() - 1].to_uppercase();
 
         let def = subckt_defs.get(&subckt_name).ok_or_else(|| {
@@ -432,30 +450,47 @@ fn expand_x_instances(
             ));
         }
 
-        // Build the formal→actual pin mapping
-        let mut pin_map: HashMap<String, String> = HashMap::new();
+        // Parameters: those of the main deck, then the defaults, then the arguments
+        let mut inner = Scope { models: scope.models.clone(), ..global.clone() };
+        let arguments = assignments(&arguments)?;
+        let defaults = assignments(&def.parameters)?;
+        if let Some((name, _)) = arguments.iter().find(|(name, _)| !defaults.iter().any(|(d, _)| d == name)) {
+            return Err(format!("Subcircuit '{subckt_name}' has no parameter '{name}': {trimmed}"));
+        }
+        for (name, default) in &defaults {
+            let value = match arguments.iter().find(|(n, _)| n == name) {
+                Some((_, argument)) => Expression::constant(argument, &scope.parameters),
+                None => Expression::constant(default, &inner.parameters),
+            };
+            inner.parameters.insert(name.clone(), value.map_err(|e| format!("{e} in: {trimmed}"))?);
+        }
+
+        // Build the formal→actual pin mapping. A global node is mapped to itself.
+        let mut pin_map = global.globals.clone();
         for (formal, actual) in def.pins.iter().zip(actual_nodes.iter()) {
             pin_map.insert(formal.to_string(), actual.to_string());
         }
 
         // Expand the body, translating node and device names
-        let expanded = expand_subckt_body(
-            &def.body,
-            scname,
-            &pin_map,
-            &subckt_name,
-            subckt_defs,
-        )?;
-        result.extend(expanded);
+        let mut body = Vec::with_capacity(def.body.len());
+        for line in &def.body {
+            if is_param(line) {
+                define(line, &mut inner.parameters)?;
+            } else {
+                body.push(substitute(line, &inner.parameters)?);
+            }
+        }
+        let expanded = expand_subckt_body(&body, inst_name, &pin_map, &mut inner.models, subckt_defs)?;
+        expand_x_instances(&expanded, subckt_defs, global, &inner, depth + 1, out)?;
     }
 
-    Ok(result)
+    Ok(())
 }
 
 /// Expand a single subcircuit body, translating names according to ngspice's convention.
 ///
 /// - Interface pins → mapped to actual nodes from the X line
-/// - Internal nodes → prefixed with `scname.`
+/// - Internal nodes → prefixed with `scname.`, where scname is the X line name
 /// - Device names → prefixed (e.g., R1 → R.scname.R1 for simple devices)
 /// - Model names defined inside .SUBCKT → prefixed with `scname:`
 /// - Global nodes ("0") → never prefixed
@@ -463,20 +498,21 @@ fn expand_subckt_body(
     body: &[String],
     scname: &str,
     pin_map: &HashMap<String, String>,
-    _subckt_name: &str,
+    local_models: &mut HashMap<String, String>,
     subckt_defs: &HashMap<String, SubcktDef>,
 ) -> Result<Vec<String>, String> {
     let scname_upper = scname.to_uppercase();
     let mut result = Vec::new();
 
     // Collect model names defined inside this subcircuit body.
-    let mut local_models: std::collections::HashSet<String> = std::collections::HashSet::new();
+    // They hide those of the enclosing subcircuits.
     for line in body {
         let upper = line.to_uppercase();
         if upper.starts_with(".MODEL") {
             let parts: Vec<&str> = line.split_whitespace().collect();
             if parts.len() >= 2 {
-                local_models.insert(parts[1].to_uppercase());
+                let name = parts[1].to_uppercase();
+                local_models.insert(name.clone(), format!("{scname_upper}:{name}"));
             }
         }
     }
@@ -556,7 +592,7 @@ fn expand_subckt_body(
                 let new_name = translate_device_name(dev_name, &scname_upper);
                 let n1 = translate_node(parts[1], &scname_upper, pin_map);
                 let n2 = translate_node(parts[2], &scname_upper, pin_map);
-                let model = translate_model_name(parts[3], &scname_upper, &local_models);
+                let model = translate_model_name(parts[3], local_models);
                 let rest: String = parts[4..].join(" ");
                 if rest.is_empty() {
                     result.push(format!("{} {} {} {}", new_name, n1, n2, model));
@@ -575,7 +611,7 @@ fn expand_subckt_body(
                 let ne = translate_node(parts[3], &scname_upper, pin_map);
                 // Determine if parts[4] is a node or model name
                 let p4_upper = parts[4].to_uppercase();
-                if local_models.contains(&p4_upper) || (!subckt_defs.contains_key(&p4_upper) && !p4_upper.chars().next().map_or(false, |c| c.is_ascii_digit())) {
+                if local_models.contains_key(&p4_upper) || (!subckt_defs.contains_key(&p4_upper) && !p4_upper.chars().next().map_or(false, |c| c.is_ascii_digit())) {
                     // Could be model — check if it looks like a model name
                     // This heuristic: if it's in local_models, it's a model.
                     // Otherwise check remaining context.
@@ -584,10 +620,10 @@ fn expand_subckt_body(
                         // Could be: Q c b e sub model [area] or Q c b e model area
                         // Check if parts[5] is also a potential model name
                         let p5_upper = parts[5].to_uppercase();
-                        if local_models.contains(&p5_upper) {
+                        if local_models.contains_key(&p5_upper) {
                             // Q c b e sub model [area]
                             let ns = translate_node(parts[4], &scname_upper, pin_map);
-                            let model = translate_model_name(parts[5], &scname_upper, &local_models);
+                            let model = translate_model_name(parts[5], local_models);
                             let rest: String = parts[6..].join(" ");
                             if rest.is_empty() {
                                 result.push(format!("{} {} {} {} {} {}", new_name, nc, nb, ne, ns, model));
@@ -596,20 +632,20 @@ fn expand_subckt_body(
                             }
                         } else {
                             // Q c b e model area
-                            let model = translate_model_name(parts[4], &scname_upper, &local_models);
+                            let model = translate_model_name(parts[4], local_models);
                             let rest: String = parts[5..].join(" ");
                             result.push(format!("{} {} {} {} {} {}", new_name, nc, nb, ne, model, rest));
                         }
                     } else {
                         // Q c b e model
-                        let model = translate_model_name(parts[4], &scname_upper, &local_models);
+                        let model = translate_model_name(parts[4], local_models);
                         result.push(format!("{} {} {} {} {}", new_name, nc, nb, ne, model));
                     }
                 } else {
                     // parts[4] is a substrate node
                     let ns = translate_node(parts[4], &scname_upper, pin_map);
                     if parts.len() >= 6 {
-                        let model = translate_model_name(parts[5], &scname_upper, &local_models);
+                        let model = translate_model_name(parts[5], local_models);
                         let rest: String = parts[6..].join(" ");
                         if rest.is_empty() {
                             result.push(format!("{} {} {} {} {} {}", new_name, nc, nb, ne, ns, model));
@@ -631,7 +667,7 @@ fn expand_subckt_body(
                 let ng = translate_node(parts[2], &scname_upper, pin_map);
                 let ns = translate_node(parts[3], &scname_upper, pin_map);
                 let nb = translate_node(parts[4], &scname_upper, pin_map);
-                let model = translate_model_name(parts[5], &scname_upper, &local_models);
+                let model = translate_model_name(parts[5], local_models);
                 let rest: String = parts[6..].join(" ");
                 if rest.is_empty() {
                     result.push(format!("{} {} {} {} {} {}", new_name, nd, ng, ns, nb, model));
@@ -648,7 +684,7 @@ fn expand_subckt_body(
                 let nd = translate_node(parts[1], &scname_upper, pin_map);
                 let ng = translate_node(parts[2], &scname_upper, pin_map);
                 let ns = translate_node(parts[3], &scname_upper, pin_map);
-                let model = translate_model_name(parts[4], &scname_upper, &local_models);
+                let model = translate_model_name(parts[4], local_models);
                 let rest: String = parts[5..].join(" ");
                 if rest.is_empty() {
                     result.push(format!("{} {} {} {} {}", new_name, nd, ng, ns, model));
@@ -702,6 +738,32 @@ fn expand_subckt_body(
                     result.push(format!("{} {} {} {} {} {}", new_name, n1, n2, cp, cn, rest));
                 }
             }
+            'S' => {
+                // Switch: name n+ n- nc+ nc- model [ON|OFF]
+                if parts.len() < 6 {
+                    return Err(format!("Invalid switch in subcircuit: {trimmed}"));
+                }
+                let mut out_parts = vec![translate_device_name(dev_name, &scname_upper)];
+                out_parts.extend(parts[1..5].iter().map(|node| translate_node(node, &scname_upper, pin_map)));
+                out_parts.push(translate_model_name(parts[5], local_models));
+                out_parts.extend(parts[6..].iter().map(|p| p.to_string()));
+                result.push(out_parts.join(" "));
+            }
+            'B' => {
+                // Behavioral source: name n+ n- V=expression or I=expression
+                if parts.len() < 4 {
+                    return Err(format!("Invalid behavioral source in subcircuit: {trimmed}"));
+                }
+                let new_name = translate_device_name(dev_name, &scname_upper);
+                let n1 = translate_node(parts[1], &scname_upper, pin_map);
+                let n2 = translate_node(parts[2], &scname_upper, pin_map);
+                let rest = rename_reads(
+                    &parts[3..].join(" "),
+                    |node| translate_node(node, &scname_upper, pin_map),
+                    |source| translate_device_name(source, &scname_upper),
+                );
+                result.push(format!("{new_name} {n1} {n2} {rest}"));
+            }
             'F' | 'H' => {
                 // CCCS/CCVS: name n+ n- ctrl_source gain
                 if parts.len() < 5 {
@@ -749,9 +811,10 @@ fn expand_subckt_body(
                 if parts.len() < 3 {
                     return Err(format!("Invalid X instance in subcircuit: {trimmed}"));
                 }
-                let new_name = format!("{}.{}", scname_upper, &dev_name[1..].to_uppercase());
-                let new_x_name = format!("X{}", new_name);
-                // Last token is the subcircuit name (don't translate it)
+                let new_x_name = format!("{}.{}", scname_upper, dev_name.to_uppercase());
+                // The last token before the parameters is the subcircuit name (don't translate it)
+                let (head, parameters) = split_parameters(trimmed);
+                let parts: Vec<&str> = head.split_whitespace().collect();
                 let subckt_ref = parts[parts.len() - 1];
                 // Middle tokens are nodes
                 let mut translated_parts = vec![new_x_name];
@@ -759,6 +822,7 @@ fn expand_subckt_body(
                     translated_parts.push(translate_node(node, &scname_upper, pin_map));
                 }
                 translated_parts.push(subckt_ref.to_string());
+                translated_parts.push(parameters);
                 result.push(translated_parts.join(" "));
             }
             _ => {
@@ -793,9 +857,9 @@ fn translate_node(node: &str, scname: &str, pin_map: &HashMap<String, String>) -
 ///
 /// ngspice translate_inst_name (subckt.c:1159-1171):
 ///   if first char is NOT 'x': first_char + "." + scname + "." + full_name
-///     e.g., R1 in X1 (scname="1") → "R.1.R1"
-///   if first char IS 'x': scname + "." + name_without_x
-///     e.g., X2 in X1 → "X1.2" (but caller manages the "X" prefix)
+///     e.g., R1 in X1 → "R.X1.R1"
+///   if first char IS 'x': scname + "." + full_name
+///     e.g., X2 in X1 → "X1.X2"
 ///
 /// The resulting name starts with the correct device-type letter, which is
 /// what the main parser uses to determine device type.
@@ -803,8 +867,8 @@ fn translate_device_name(name: &str, scname: &str) -> String {
     let first_char = name.chars().next().unwrap_or(' ').to_ascii_uppercase();
     let name_upper = name.to_uppercase();
     if first_char == 'X' {
-        // X device: "X" + scname + "." + rest_without_x
-        format!("X{}.{}", scname, &name_upper[1..])
+        // X device: scname already starts with "X"
+        format!("{}.{}", scname, name_upper)
     } else {
         // Regular device: first_char + "." + scname + "." + full_name
         format!("{}.{}.{}", first_char, scname, name_upper)
@@ -812,17 +876,8 @@ fn translate_device_name(name: &str, scname: &str) -> String {
 }
 
 /// Translate a model name: if it's a locally-defined model, prefix with `scname:`.
-fn translate_model_name(
-    model: &str,
-    scname: &str,
-    local_models: &std::collections::HashSet<String>,
-) -> String {
-    let upper = model.to_uppercase();
-    if local_models.contains(&upper) {
-        format!("{}:{}", scname, upper)
-    } else {
-        model.to_string()
-    }
+fn translate_model_name(model: &str, local_models: &HashMap<String, String>) -> String {
+    local_models.get(&model.to_uppercase()).cloned().unwrap_or_else(|| model.to_string())
 }
 
 /// Translate node names in .IC and .NODESET lines inside subcircuits.
@@ -862,6 +917,21 @@ fn translate_ic_nodeset(
     result
 }
 
+/// Parse `Bname n+ n- V=expression` or `I=expression`; true for a voltage.
+fn parse_behavioral(line: &str) -> Result<(bool, Expression), String> {
+    let invalid = || format!("Invalid behavioral source: {line}");
+    let (head, text) = line.split_once('=').ok_or_else(invalid)?;
+    let words: Vec<&str> = head.split_whitespace().collect();
+    let &[_, _, _, kind] = words.as_slice() else { return Err(invalid()) };
+    let voltage = match kind {
+        "V" | "v" => true,
+        "I" | "i" => false,
+        _ => return Err(invalid()),
+    };
+    let expression = Expression::parse(text, &Parameters::new()).map_err(|e| format!("{e} in: {line}"))?;
+    Ok((voltage, expression))
+}
+
 /// Parse a SPICE netlist string into a Circuit + Analysis.
 pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
     // Step 0: join `+` continuation lines (ngspice INPgetLine)
@@ -893,12 +963,15 @@ pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
     let mut opt_abstol: Option<f64> = None;
     let mut opt_vntol: Option<f64> = None;
     let mut opt_reltol: Option<f64> = None;
+    let mut opt_gmin: Option<f64> = None;
+    let mut opt_method: Option<IntegrationMethod> = None;
+    let mut switch_models: HashMap<String, SwitchModel> = HashMap::new();
 
     // Pre-scan pass 1: collect .MODEL directives (ngspice pass 2)
     for line in netlist.lines() {
         let line = line.trim();
         if line.to_uppercase().starts_with(".MODEL") {
-            parse_model_line(line, &mut diode_models, &mut mos_models, &mut mos2_models, &mut mos3_models, &mut bsim3_models, &mut bsim4_models, &mut bjt_models, &mut jfet_models)?;
+            parse_model_line(line, &mut diode_models, &mut mos_models, &mut mos2_models, &mut mos3_models, &mut bsim3_models, &mut bsim4_models, &mut bjt_models, &mut jfet_models, &mut switch_models)?;
         }
     }
 
@@ -918,6 +991,20 @@ pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
                     'R' | 'C' | 'L' | 'V' | 'I' | 'D' | 'F' | 'H' => {
                         circuit.node(parts[1]);
                         circuit.node(parts[2]);
+                    }
+                    'S' => {
+                        for node in parts.iter().skip(1).take(4) {
+                            circuit.node(node);
+                        }
+                    }
+                    'B' => {
+                        circuit.node(parts[1]);
+                        circuit.node(parts[2]);
+                        for quantity in parse_behavioral(line)?.1.reads {
+                            if let Quantity::Voltage(node) = quantity {
+                                circuit.node(&node);
+                            }
+                        }
                     }
                     'E' | 'G' => {
                         circuit.node(parts[1]);
@@ -997,7 +1084,8 @@ pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
                     let step = parse_value(parts[1])?;
                     let stop = parse_value(parts[2])?;
                     let uic = parts.iter().any(|p| p.eq_ignore_ascii_case("UIC"));
-                    analysis = Some(Analysis::Tran { step, stop, uic });
+                    let max_step = parts.get(4).filter(|p| !p.eq_ignore_ascii_case("UIC")).map(|p| parse_value(p)).transpose()?;
+                    analysis = Some(Analysis::Tran { step, stop, max_step, uic });
                 } else {
                     return Err(format!("Invalid .TRAN: {line}"));
                 }
@@ -1120,6 +1208,13 @@ pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
                     if let Some(eq) = token_upper.find('=') {
                         let key = &token_upper[..eq];
                         let val_str = &token[eq+1..];
+                        if key == "METHOD" {
+                            opt_method = Some(match val_str.to_lowercase().as_str() {
+                                "gear" => IntegrationMethod::Gear,
+                                "trap" | "trapezoidal" => IntegrationMethod::Trapezoidal,
+                                _ => return Err(format!("Unknown integration method: {line}")),
+                            });
+                        }
                         if let Ok(val) = parse_value(val_str) {
                             match key {
                                 "TEMP" => opt_temp = Some(val),
@@ -1127,6 +1222,7 @@ pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
                                 "ABSTOL" => opt_abstol = Some(val),
                                 "VNTOL" => opt_vntol = Some(val),
                                 "RELTOL" => opt_reltol = Some(val),
+                                "GMIN" => opt_gmin = Some(val),
                                 _ => {} // ignore other options
                             }
                         }
@@ -1417,6 +1513,27 @@ pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
                 }
                 specs.push(DeviceSpec::TLine { name: name.to_string(), p1, n1, p2, n2, z0, td, td_given, nl, freq });
             }
+            'S' => {
+                // S1 n+ n- nc+ nc- model [ON|OFF]
+                if parts.len() < 6 { return Err(format!("Invalid switch: {line}")); }
+                let model_name = parts[5].to_uppercase();
+                let model = switch_models.get(&model_name).cloned()
+                    .ok_or_else(|| format!("Unknown switch model '{}': {line}", parts[5]))?;
+                let on = match parts.get(6) {
+                    None => false,
+                    Some(p) if p.eq_ignore_ascii_case("OFF") => false,
+                    Some(p) if p.eq_ignore_ascii_case("ON") => true,
+                    Some(_) => return Err(format!("Invalid switch: {line}")),
+                };
+                let [n1, n2, cp, cn] = [1, 2, 3, 4].map(|i| circuit.node(parts[i]));
+                specs.push(DeviceSpec::Switch { name: name.to_string(), n1, n2, cp, cn, model, on, model_name });
+            }
+            'B' => {
+                let (voltage, expression) = parse_behavioral(line)?;
+                let n1 = circuit.node(parts[1]);
+                let n2 = circuit.node(parts[2]);
+                specs.push(DeviceSpec::Behavioral { name: name.to_string(), n1, n2, voltage, expression });
+            }
             'K' => {
                 // Coupled inductor: K1 L1 L2 coupling_value
                 if parts.len() < 4 { return Err(format!("Invalid coupled inductor: {line}")); }
@@ -1690,6 +1807,22 @@ pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
                 mos.set_internal_nodes(dp, sp);
                 circuit.add_device(Box::new(mos));
             }
+            DeviceSpec::Switch { name, n1, n2, cp, cn, model, on, .. } => {
+                circuit.add_device(Box::new(Switch::new(&name, n1, n2, cp, cn, model, on)));
+            }
+            DeviceSpec::Behavioral { name, n1, n2, voltage, expression } => {
+                let branch = voltage.then(|| get_or_create_branch(&mut circuit, &mut branch_map, &name));
+                let mut inputs = Vec::with_capacity(expression.reads.len());
+                for quantity in &expression.reads {
+                    inputs.push(match quantity {
+                        Quantity::Voltage(node) => Input::Equation(circuit.node(node)),
+                        Quantity::Current(source) => Input::Equation(find_control_branch(
+                            &mut circuit, &mut branch_map, &source_names, source, &name)?),
+                        Quantity::Time => Input::Time,
+                    });
+                }
+                circuit.add_device(Box::new(BehavioralSource::new(&name, n1, n2, branch, expression, inputs)));
+            }
             DeviceSpec::TLine { name, p1, n1, p2, n2, z0, td, td_given, nl, freq } => {
                 // trasetup.c: create 2 branch equations and 2 internal nodes
                 // Order: brEq1, brEq2, intNode1, intNode2
@@ -1745,6 +1878,8 @@ pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
         abstol: opt_abstol,
         vntol: opt_vntol,
         reltol: opt_reltol,
+        gmin: opt_gmin,
+        method: opt_method,
     })
 }
 
@@ -1981,6 +2116,7 @@ fn parse_model_line(
     bsim4_models: &mut HashMap<String, Bsim4Card>,
     bjt_models: &mut HashMap<String, crate::device::bjt::BjtModel>,
     jfet_models: &mut HashMap<String, crate::device::jfet::JfetModel>,
+    switch_models: &mut HashMap<String, SwitchModel>,
 ) -> Result<(), String> {
     // Extract content between parentheses
     let paren_start = line.find('(');
@@ -2002,6 +2138,20 @@ fn parse_model_line(
     };
 
     match model_type.as_str() {
+        "SW" => {
+            let mut model = SwitchModel::default();
+            for (key, value) in assignments(&params_str)? {
+                let value = parse_value(&value)?;
+                match key.as_str() {
+                    "vt" => model.threshold = value,
+                    "vh" => model.hysteresis = value,
+                    "ron" => model.on_conductance = 1.0 / value,
+                    "roff" => model.off_conductance = 1.0 / value,
+                    _ => return Err(format!("Unknown switch parameter '{key}': {line}")),
+                }
+            }
+            switch_models.insert(model_name, model);
+        }
         "D" => {
             let mut model = crate::device::diode::DiodeModel::default();
             for token in params_str.split_whitespace() {
