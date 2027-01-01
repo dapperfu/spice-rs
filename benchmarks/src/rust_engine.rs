@@ -23,8 +23,8 @@ pub fn run(deck: &str) -> Result<Run, String> {
     let circuit = &mut parsed.circuit;
     let start = Instant::now();
     let (axis, rows) = match &parsed.analysis {
-        Analysis::Tran { step, stop, uic } => {
-            let r = transient(circuit, &config, *step, *stop, None, 50, *uic, &parsed.ic_nodes)
+        Analysis::Tran { step, stop, max_step, uic } => {
+            let r = transient(circuit, &config, *step, *stop, *max_step, 50, *uic, &parsed.ic_nodes)
                 .map_err(|e| e.to_string())?;
             (r.times, r.values)
         }
