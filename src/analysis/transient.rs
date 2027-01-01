@@ -486,6 +486,11 @@ fn ckt_trunc(
                 timetemp = f64::min(timetemp, ckt_terr(&circuit.states, qoff, order, time_step, delta_old, config, trtol));
             }
         }
+        if let Some(mos) = downcast_ref::<crate::device::bsim4::Bsim4>(device.as_ref()) {
+            for qoff in mos.qcap_offsets() {
+                timetemp = f64::min(timetemp, ckt_terr(&circuit.states, qoff, order, time_step, delta_old, config, trtol));
+            }
+        }
         if let Some(bjt) = downcast_ref::<crate::device::bjt::Bjt>(device.as_ref()) {
             for qoff in bjt.qcap_offsets() {
                 timetemp = f64::min(timetemp, ckt_terr(&circuit.states, qoff, order, time_step, delta_old, config, trtol));
@@ -570,6 +575,12 @@ fn set_device_integration(
             mos.delta = delta;
             mos.delta_old1 = delta_old[1];
         }
+        if let Some(mos) = downcast_mut::<crate::device::bsim4::Bsim4>(device.as_mut()) {
+            mos.ag = *ag;
+            mos.order = order;
+            mos.delta = delta;
+            mos.delta_old1 = delta_old[1];
+        }
         if let Some(bjt) = downcast_mut::<crate::device::bjt::Bjt>(device.as_mut()) {
             bjt.ag = *ag;
             bjt.order = order;
@@ -606,6 +617,9 @@ fn set_device_order(circuit: &mut Circuit, order: usize) {
             mos.order = order;
         }
         if let Some(mos) = downcast_mut::<crate::device::bsim3::Bsim3>(device.as_mut()) {
+            mos.order = order;
+        }
+        if let Some(mos) = downcast_mut::<crate::device::bsim4::Bsim4>(device.as_mut()) {
             mos.order = order;
         }
         if let Some(bjt) = downcast_mut::<crate::device::bjt::Bjt>(device.as_mut()) {
