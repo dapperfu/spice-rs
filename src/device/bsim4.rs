@@ -406,6 +406,7 @@ impl Default for Bsim4Model {
             &mut m.dbulk_jct_bot_grading_coeff, &mut m.dbulk_jct_side_grading_coeff,
             &mut m.sbulk_jct_gate_side_grading_coeff, &mut m.dbulk_jct_gate_side_grading_coeff,
             &mut m.sgate_sidewall_jct_potential, &mut m.dgate_sidewall_jct_potential,
+            &mut m.ud,
         ] {
             *inherited = INHERIT;
         }
@@ -790,7 +791,11 @@ fn bsim4_temperature(dev: &mut Bsim4, temp: f64, tnom_arg: f64) {
     p.dvt0w = model.dvt0w; p.dvt1w = model.dvt1w; p.dvt2w = model.dvt2w;
     p.drout = model.drout; p.dsub = model.dsub; p.vth0 = model.vth0;
     p.ua = model.ua; p.ua1 = model.ua1; p.ub = model.ub; p.ub1 = model.ub1;
-    p.uc = model.uc; p.uc1 = model.uc1; p.ud = model.ud; p.ud1 = model.ud1;
+    p.uc = model.uc; p.uc1 = model.uc1;
+    // ngspice defaults UD to 1e14 in bsim4v5 and to 0 from 4.6 on.
+    p.ud = model.ud;
+    inherit(&mut p.ud, if model.version_45 { 1.0e14 } else { 0.0 });
+    p.ud1 = model.ud1;
     p.up = model.up; p.lp = model.lp; p.u0 = model.u0;
     p.eu = model.eu; p.ucs = model.ucs; p.ucste = model.ucste; p.ute = model.ute;
     p.voff = model.voff; p.tvoff = model.tvoff;
@@ -1615,7 +1620,52 @@ fn bsim4_load(
     let mut d_denomi_d_vb: f64;
     let t5_mob: f64;
 
-    if m.mob_mod == 0 {
+    /*
+     * Purpose: Mobility degradation for BSIM4 4.0 to 4.5.
+     * Rationale: These versions divide UD by the squared effective field, and
+     *   4.6 and later smooth the same term with sqrt(Vth^2 + 1e-4).
+     * Assumptions: mobMod is 0, 1 or 2, the only values 4.5 accepts.
+     * Constraints: mobMod 2 divides by toxe twice, as ngspice does.
+     * Reference: b4v5ld.c, "Mobility calculation".
+     */
+    if m.version_45 {
+        let t6;
+        let t7;
+        if m.mob_mod == 0 || m.mob_mod == 1 {
+            t0 = vgsteff + vth + vth;
+            t3 = t0 / toxe;
+            t6 = p.ud / t3 / t3 * vth * vth;
+            t7 = -2.0 * t6 / t0;
+            let d_denomi_d_vbseff;
+            if m.mob_mod == 0 {
+                t2 = p.ua + p.uc * vbseff;
+                t5 = t3 * (t2 + p.ub * t3) + t6;
+                d_denomi_d_vg = (t2 + 2.0 * p.ub * t3) / toxe + t7;
+                d_denomi_d_vbseff = p.uc * t3;
+            } else {
+                t2 = 1.0 + p.uc * vbseff;
+                t4 = t3 * (p.ua + p.ub * t3);
+                t5 = t4 * t2 + t6;
+                d_denomi_d_vg = (p.ua + 2.0 * p.ub * t3) * t2 / toxe + t7;
+                d_denomi_d_vbseff = p.uc * t4;
+            }
+            d_denomi_d_vd = d_denomi_d_vg * 2.0 * d_vth_d_vd;
+            d_denomi_d_vb = d_denomi_d_vg * 2.0 * d_vth_d_vb + d_denomi_d_vbseff;
+        } else {
+            t0 = (vgsteff + dev.vtfbphi1) / toxe;
+            t1 = (p.eu * t0.ln()).exp();
+            let d_t1_d_vg_m = t1 * p.eu / t0 / toxe;
+            t2 = p.ua + p.uc * vbseff;
+            t3 = t0 / toxe;
+            t6 = p.ud / t3 / t3 * vth * vth;
+            t5 = t1 * t2 + t6;
+            t7 = -2.0 * t6 / t0;
+            d_denomi_d_vg = t2 * d_t1_d_vg_m + t7;
+            d_denomi_d_vd = 0.0;
+            d_denomi_d_vb = t1 * p.uc;
+        }
+        t5_mob = t5;
+    } else if m.mob_mod == 0 {
         t0 = vgsteff + vth + vth - t14;
         t2 = p.ua + p.uc * vbseff;
         t3 = t0 / toxe;
