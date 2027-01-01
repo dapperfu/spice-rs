@@ -1526,7 +1526,7 @@ pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
         }
     }
 
-    // The time-step control retries after an error in a device load, which would hide this message.
+    // TRNQSMOD acts only in transient, so DC and AC accept it.
     if matches!(analysis, Some(Analysis::Tran { .. })) {
         for spec in &specs {
             if let DeviceSpec::Bsim4 { name, model, .. } = spec && model.trnqs_mod != 0 {
@@ -2885,6 +2885,9 @@ impl Bsim4Card {
                 "MULU0" | "MULT_I" | "MULT_Q" if real()? != 1.0 => variations.push(format!("{key}={text}")),
                 _ => {}
             }
+        }
+        if model.u0 <= 0.0 {
+            return Err(format!("{device}: BSIM4 model {model_name}: U0={} must be positive", model.u0));
         }
         let mut unsupported = crate::device::bsim4::unsupported_options(&model);
         unsupported.extend(variations);
