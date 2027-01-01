@@ -3,7 +3,7 @@
 //! LEVEL=8 or LEVEL=49 with VERSION=3.3.
 //! Uses ngspice's hardcoded constants (EPSOX=3.453133e-11, EPSSI=1.03594e-10, etc.)
 
-use std::sync::Arc;
+use std::rc::Rc;
 
 use crate::device::Device;
 use crate::error::SimError;
@@ -549,10 +549,10 @@ pub struct Bsim3 {
     // Internal nodes
     dp_node: usize, sp_node: usize,
     // Model
-    model: Arc<Bsim3Model>,
+    model: Rc<Bsim3Model>,
     w: f64, l: f64, m: f64,
     // Size-dependent parameters
-    param: Arc<Bsim3SizeDepParam>,
+    param: Rc<Bsim3SizeDepParam>,
     // Instance variables (from bsim3def.h instance struct)
     inst_vth0: f64, inst_vfb: f64, inst_vfbzb: f64,
     inst_u0temp: f64, inst_tconst: f64,
@@ -617,8 +617,8 @@ impl Bsim3 {
             name: name.to_string(),
             d_node: d, g_node: g, s_node: s, b_node: b,
             dp_node: d, sp_node: s,
-            model: Arc::new(model), w, l, m,
-            param: Arc::default(),
+            model: Rc::new(model), w, l, m,
+            param: Rc::default(),
             inst_vth0: 0.0, inst_vfb: 0.0, inst_vfbzb: 0.0,
             inst_u0temp: 0.0, inst_tconst: 0.0,
             drain_conductance: 0.0, source_conductance: 0.0,
@@ -681,7 +681,7 @@ impl Bsim3 {
 // Temperature processing — port of b3temp.c
 // ========================================================================
 fn bsim3_temperature(dev: &mut Bsim3, temp: f64, tnom_global: f64) {
-    let model = Arc::make_mut(&mut dev.model);
+    let model = Rc::make_mut(&mut dev.model);
     let tnom = if model.tnom_given { model.tnom } else { tnom_global };
     model.tnom = tnom;
 
@@ -740,7 +740,7 @@ fn bsim3_temperature(dev: &mut Bsim3, temp: f64, tnom_global: f64) {
     if model.phi_bswg <= 0.01 { model.phi_bswg = 0.01; }
 
     // Size-dependent parameter binning
-    let p = Arc::make_mut(&mut dev.param);
+    let p = Rc::make_mut(&mut dev.param);
     let ldrn = dev.l;
     let wdrn = dev.w;
 
@@ -1133,8 +1133,8 @@ fn bsim3_load(
      * Rationale: Copying the two structs moved about 3 KB per transistor per Newton iteration. Sharing them costs a reference count.
      * Reference: plans/20261231_185018_ngspice-benchmarks-and-acceleration.md
      */
-    let model = Arc::clone(&dev.model);
-    let p = Arc::clone(&dev.param);
+    let model = Rc::clone(&dev.model);
+    let p = Rc::clone(&dev.param);
     let base = dev.state_offset;
     let mos_type = model.mos_type as f64;
 
