@@ -1,3 +1,4 @@
+pub mod behavioral;
 pub mod bjt;
 pub mod bsim3;
 pub mod bsim4;
@@ -14,6 +15,7 @@ pub mod mosfet2;
 pub mod mosfet3;
 pub mod mutual_inductor;
 pub mod resistor;
+pub mod switch;
 pub mod tline;
 pub mod vccs;
 pub mod vcvs;
