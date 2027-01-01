@@ -2563,6 +2563,13 @@ fn parse_model_line(
                             "NGCON" => model.ngcon = val,
                             "JS" | "JSS" => model.sjct_sat_cur_density = val,
                             "JSD" => model.djct_sat_cur_density = val,
+                            "JSWS" => model.ssidewall_sat_cur_density = val,
+                            "JSWD" => model.dsidewall_sat_cur_density = val,
+                            "JSWGS" => model.sgate_sidewall_sat_cur_density = val,
+                            "JSWGD" => model.dgate_sidewall_sat_cur_density = val,
+                            "XTIS" => model.sjct_temp_exponent = val,
+                            "XTID" => model.djct_temp_exponent = val,
+                            "JTWEFF" => model.jtweff = val,
                             "PBS" => model.sbulk_jct_potential = val,
                             "PBD" => model.dbulk_jct_potential = val,
                             "PBSWS" => model.ssidewall_jct_potential = val,
@@ -2586,7 +2593,11 @@ fn parse_model_line(
                             // VERSION=4.5 means 4.5.0. ngspice runs 4.0 to 4.5 in bsim4v5.
                             "VERSION" => model.version_45 = val < 4.6,
                             "LEVEL" => {} // already handled
-                            _ => {} // ignore unknown params
+                            _ => {
+                                if let Some(param) = model.tunneling_param(&key) {
+                                    *param = val;
+                                }
+                            }
                         }
                     }
                 }

@@ -152,6 +152,16 @@ pub struct JunctionPart {
 /// Bottom, isolation sidewall and gate sidewall of a source or drain junction.
 pub type JunctionCap = [JunctionPart; 3];
 
+/// Trap-assisted tunneling parameters of one junction part: JTS*, NJTS*, XTS*, TNJTS* and VTS*.
+#[derive(Debug, Clone, Copy)]
+pub struct JunctionTunneling {
+    pub density: f64,
+    pub ideality: f64,
+    pub temp_exponent: f64,
+    pub ideality_tc: f64,
+    pub voltage: f64,
+}
+
 /// BSIM4 model parameters — parsed from .MODEL card.
 ///
 /// Uses a flat struct for the ~200 core parameters and a HashMap for L/W/P binning.
@@ -247,6 +257,13 @@ pub struct Bsim4Model {
     pub dbulk_jct_side_grading_coeff: f64,
     pub sbulk_jct_gate_side_grading_coeff: f64, pub dbulk_jct_gate_side_grading_coeff: f64,
     pub djct_emission_coeff: f64, pub djct_temp_exponent: f64,
+    /// Isolation-edge and gate-edge saturation current per unit length (JSWS, JSWGS, JSWD, JSWGD).
+    pub ssidewall_sat_cur_density: f64, pub sgate_sidewall_sat_cur_density: f64,
+    pub dsidewall_sat_cur_density: f64, pub dgate_sidewall_sat_cur_density: f64,
+    /// Reverse-bias tunneling for the bottom, isolation edge and gate edge.
+    pub source_tunneling: [JunctionTunneling; 3], pub drain_tunneling: [JunctionTunneling; 3],
+    /// Width dependence of the gate-edge tunneling current.
+    pub jtweff: f64,
     // Binning scalars
     pub lint: f64, pub ll: f64, pub llc: f64, pub lln: f64,
     pub lw_bin: f64, pub lwc: f64, pub lwn: f64, pub lwl: f64, pub lwlc: f64,
@@ -267,8 +284,6 @@ pub struct Bsim4Model {
     // Temperature-computed
     pub coxe: f64, pub coxp: f64,
     pub eg0: f64, pub vtm: f64, pub vtm0: f64, pub factor1: f64, pub vcrit: f64,
-    pub sjct_temp_sat_cur_density: f64,
-    pub djct_temp_sat_cur_density: f64,
     /// Source and drain junction capacitance at temperature, set by temperature().
     pub source_junction: JunctionCap, pub drain_junction: JunctionCap,
     // Given flags
@@ -407,9 +422,18 @@ impl Default for Bsim4Model {
             &mut m.sbulk_jct_gate_side_grading_coeff, &mut m.dbulk_jct_gate_side_grading_coeff,
             &mut m.sgate_sidewall_jct_potential, &mut m.dgate_sidewall_jct_potential,
             &mut m.ud, &mut m.dmci,
+            &mut m.djct_sat_cur_density, &mut m.dsidewall_sat_cur_density, &mut m.dgate_sidewall_sat_cur_density,
+            &mut m.djct_emission_coeff, &mut m.djct_temp_exponent,
+            &mut m.ijthdfwd, &mut m.ijthdrev, &mut m.xjbvd, &mut m.bvd,
         ] {
             *inherited = INHERIT;
         }
+        m.source_tunneling = [JunctionTunneling {
+            density: 0.0, ideality: 20.0, temp_exponent: 0.02, ideality_tc: 0.0, voltage: 10.0,
+        }; 3];
+        m.drain_tunneling = [JunctionTunneling {
+            density: INHERIT, ideality: INHERIT, temp_exponent: INHERIT, ideality_tc: INHERIT, voltage: INHERIT,
+        }; 3];
         m
     }
 }
@@ -463,9 +487,24 @@ impl Bsim4Model {
         if self.fgisl == 0.0 { self.fgisl = self.fgidl; }
         if self.kgisl == 0.0 { self.kgisl = self.kgidl; }
         if self.rgisl == 0.0 { self.rgisl = self.rgidl; }
-        if self.djct_sat_cur_density == 0.0 { self.djct_sat_cur_density = self.sjct_sat_cur_density; }
-        if self.djct_emission_coeff == 0.0 { self.djct_emission_coeff = self.sjct_emission_coeff; }
-        if self.djct_temp_exponent == 0.0 { self.djct_temp_exponent = self.sjct_temp_exponent; }
+        inherit(&mut self.djct_sat_cur_density, self.sjct_sat_cur_density);
+        inherit(&mut self.dsidewall_sat_cur_density, self.ssidewall_sat_cur_density);
+        inherit(&mut self.dgate_sidewall_sat_cur_density, self.sgate_sidewall_sat_cur_density);
+        inherit(&mut self.djct_emission_coeff, self.sjct_emission_coeff);
+        inherit(&mut self.djct_temp_exponent, self.sjct_temp_exponent);
+        for (drain, source) in self.drain_tunneling.iter_mut().zip(self.source_tunneling) {
+            inherit(&mut drain.density, source.density);
+            inherit(&mut drain.ideality, source.ideality);
+            inherit(&mut drain.temp_exponent, source.temp_exponent);
+            inherit(&mut drain.ideality_tc, source.ideality_tc);
+            inherit(&mut drain.voltage, source.voltage);
+            // bsim4v5 has one ideality factor for both sides.
+            if self.version_45 {
+                drain.ideality = source.ideality;
+                drain.ideality_tc = source.ideality_tc;
+            }
+        }
+        if self.version_45 { self.jtweff = 0.0; }
         if self.dbulk_jct_potential == 0.0 { self.dbulk_jct_potential = self.sbulk_jct_potential; }
         if self.dsidewall_jct_potential == 0.0 { self.dsidewall_jct_potential = self.ssidewall_jct_potential; }
         inherit(&mut self.sgate_sidewall_jct_potential, self.ssidewall_jct_potential);
@@ -487,10 +526,10 @@ impl Bsim4Model {
         if !self.toxm_given { self.toxm = self.toxe; }
         if self.ckappad == 0.0 { self.ckappad = self.ckappas; }
         inherit(&mut self.dmci, self.dmcg);
-        if self.ijthdfwd == 0.0 { self.ijthdfwd = self.ijthsfwd; }
-        if self.ijthdrev == 0.0 { self.ijthdrev = self.ijthsrev; }
-        if self.xjbvd == 0.0 { self.xjbvd = self.xjbvs; }
-        if self.bvd == 0.0 { self.bvd = self.bvs; }
+        inherit(&mut self.ijthdfwd, self.ijthsfwd);
+        inherit(&mut self.ijthdrev, self.ijthsrev);
+        inherit(&mut self.xjbvd, self.xjbvs);
+        inherit(&mut self.bvd, self.bvs);
         if self.mtrl_mod == 0 {
             if self.toxe_given && !self.toxp_given {
                 self.toxp = self.toxe - self.dtox;
@@ -499,6 +538,35 @@ impl Bsim4Model {
                 if !self.toxm_given { self.toxm = self.toxe; }
             }
         }
+    }
+}
+
+impl Bsim4Model {
+    /// Find the junction tunneling parameter that a model card key such as JTSSWGD names.
+    pub fn tunneling_param(&mut self, key: &str) -> Option<&mut f64> {
+        let (name, suffix) = ["TNJTS", "NJTS", "JTS", "XTS", "VTS"].iter()
+            .find_map(|name| key.strip_prefix(name).map(|suffix| (*name, suffix)))?;
+        // The source ideality keys carry no S: NJTS, NJTSSW, NJTSSWG.
+        let shared_ideality = matches!(name, "NJTS" | "TNJTS");
+        let part = match suffix {
+            "" if shared_ideality => &mut self.source_tunneling[0],
+            "SW" if shared_ideality => &mut self.source_tunneling[1],
+            "SWG" if shared_ideality => &mut self.source_tunneling[2],
+            "S" if !shared_ideality => &mut self.source_tunneling[0],
+            "SWS" if !shared_ideality => &mut self.source_tunneling[1],
+            "SWGS" if !shared_ideality => &mut self.source_tunneling[2],
+            "D" => &mut self.drain_tunneling[0],
+            "SWD" => &mut self.drain_tunneling[1],
+            "SWGD" => &mut self.drain_tunneling[2],
+            _ => return None,
+        };
+        Some(match name {
+            "JTS" => &mut part.density,
+            "NJTS" => &mut part.ideality,
+            "XTS" => &mut part.temp_exponent,
+            "TNJTS" => &mut part.ideality_tc,
+            _ => &mut part.voltage,
+        })
     }
 }
 
@@ -557,6 +625,7 @@ pub struct Bsim4 {
     source_conductance: f64, drain_conductance: f64,
     cgso: f64, cgdo: f64,
     source_diffusion: Diffusion, drain_diffusion: Diffusion,
+    source_diode: JunctionDiode, drain_diode: JunctionDiode,
     vth0: f64, vfb: f64, vfbzb: f64,
     vtfbphi1: f64, vtfbphi2: f64,
     k2: f64, vbsc: f64, k2ox: f64, eta0: f64,
@@ -602,6 +671,7 @@ impl Bsim4 {
             source_conductance: 0.0, drain_conductance: 0.0,
             cgso: 0.0, cgdo: 0.0,
             source_diffusion: Diffusion::default(), drain_diffusion: Diffusion::default(),
+            source_diode: JunctionDiode::default(), drain_diode: JunctionDiode::default(),
             vth0: 0.0, vfb: 0.0, vfbzb: 0.0,
             vtfbphi1: 0.0, vtfbphi2: 0.0,
             k2: 0.0, vbsc: 0.0, k2ox: 0.0, eta0: 0.0,
@@ -738,11 +808,8 @@ fn bsim4_temperature(dev: &mut Bsim4, temp: f64, tnom_arg: f64) {
     model.eg0 = eg0;
     let ni = 1.45e10 * (tnom / 300.15) * (tnom / 300.15).sqrt()
         * (21.5565981 - eg0 / (2.0 * vtm0)).exp();
-    let _eg = 1.16 - 7.02e-4 * temp * temp / (temp + 1108.0);
+    let eg = 1.16 - 7.02e-4 * temp * temp / (temp + 1108.0);
 
-    // Junction temperature scaling (simplified for now — test circuits don't exercise junctions)
-    model.sjct_temp_sat_cur_density = model.sjct_sat_cur_density;
-    model.djct_temp_sat_cur_density = model.djct_sat_cur_density;
     let part = |cap: f64, cap_tc: f64, potential: f64, potential_tc: f64, grading: f64| JunctionPart {
         unit_cap: cap.max(0.0) * (1.0 + cap_tc * del_temp).max(0.0),
         potential: (potential - potential_tc * del_temp).max(0.01),
@@ -1027,6 +1094,21 @@ fn bsim4_temperature(dev: &mut Bsim4, temp: f64, tnom_arg: f64) {
     if dev.grgeltd > 0.0 { dev.grgeltd = 1.0 / dev.grgeltd; }
     else { dev.grgeltd = 1.0e3; }
     (dev.source_diffusion, dev.drain_diffusion) = effective_diffusion(&dev.geometry, model, p.weff_cj);
+    let diode_temperature = DiodeTemperature { temp, tnom, eg0, eg };
+    dev.source_diode = JunctionDiode::new(model, &DiodeParams {
+        densities: [model.sjct_sat_cur_density, model.ssidewall_sat_cur_density, model.sgate_sidewall_sat_cur_density],
+        emission_coeff: model.sjct_emission_coeff, temp_exponent: model.sjct_temp_exponent,
+        forward_limit: model.ijthsfwd, reverse_limit: model.ijthsrev,
+        breakdown_factor: model.xjbvs, breakdown_voltage: model.bvs,
+        tunneling: model.source_tunneling,
+    }, &dev.source_diffusion, p.weff_cj, dev.nf, &diode_temperature);
+    dev.drain_diode = JunctionDiode::new(model, &DiodeParams {
+        densities: [model.djct_sat_cur_density, model.dsidewall_sat_cur_density, model.dgate_sidewall_sat_cur_density],
+        emission_coeff: model.djct_emission_coeff, temp_exponent: model.djct_temp_exponent,
+        forward_limit: model.ijthdfwd, reverse_limit: model.ijthdrev,
+        breakdown_factor: model.xjbvd, breakdown_voltage: model.bvd,
+        tunneling: model.drain_tunneling,
+    }, &dev.drain_diffusion, p.weff_cj, dev.nf, &diode_temperature);
     dev.toxp = model.toxp;
     dev.coxp = model.coxp;
     let series_conductance = |terminal: Terminal| {
@@ -1214,26 +1296,9 @@ fn bsim4_load(
     let vbs_jct = vbs;
     let vbd_jct = vbd;
 
-    // --- Source/drain junction diode DC model (dioMod=1 default) ---
-    let nvtms = m.vtm * m.sjct_emission_coeff;
-    let nvtmd = m.vtm * m.djct_emission_coeff;
-
-    // Source junction
-    // For our test circuits, Aseff=0, Pseff=0 → SourceSatCurrent=0
-    let source_sat_current = 0.0_f64; // simplified: no junction area
-    if source_sat_current <= 0.0 {
-        dev.gbs = gmin;
-        dev.cbs = dev.gbs * vbs_jct;
-    }
-
-    // Drain junction
-    let drain_sat_current = 0.0_f64; // simplified: no junction area
-    if drain_sat_current <= 0.0 {
-        dev.gbd = gmin;
-        dev.cbd = dev.gbd * vbd_jct;
-    }
-
-    // Skip trap-assisted tunneling (all zero for zero junction area)
+    // --- Source/drain junction diode DC model ---
+    (dev.cbs, dev.gbs) = dev.source_diode.evaluate(vbs_jct, gmin);
+    (dev.cbd, dev.gbd) = dev.drain_diode.evaluate(vbd_jct, gmin);
 
     // --- Forward/Reverse mode ---
     let big_vds: f64;
@@ -2772,6 +2837,170 @@ fn contact_resistance(g: &Bsim4Geometry, m: &Bsim4Model, rgeo_mod: i32, terminal
         (end, wide(inners))
     };
     if inner <= 0.0 { end } else if end <= 0.0 { inner } else { inner * end / (inner + end) }
+}
+
+/// DC parameters of a source or drain junction, before temperature and size are applied.
+struct DiodeParams {
+    /// Saturation current of the bottom (per area), isolation edge and gate edge (per length).
+    densities: [f64; 3],
+    emission_coeff: f64, temp_exponent: f64,
+    forward_limit: f64, reverse_limit: f64,
+    breakdown_factor: f64, breakdown_voltage: f64,
+    tunneling: [JunctionTunneling; 3],
+}
+
+/// Device and nominal temperature, with the band gap at nominal (`eg0`) and device (`eg`) temperature.
+struct DiodeTemperature { temp: f64, tnom: f64, eg0: f64, eg: f64 }
+
+/// Tunneling current of one junction part, sized for the device.
+#[derive(Debug, Clone, Copy, Default)]
+struct TunnelingCurrent { sat_current: f64, nvtm: f64, voltage: f64 }
+
+/// A source or drain junction diode at the device temperature.
+#[derive(Debug, Clone, Copy, Default)]
+struct JunctionDiode {
+    sat_current: f64,
+    nvtm: f64,
+    dio_mod: i32,
+    breakdown_factor: f64, breakdown_voltage: f64,
+    /// Breakdown current at zero bias, relative to `sat_current`.
+    zero_bias_breakdown: f64,
+    // Above `forward_v` and below `reverse_v` the current is extended linearly.
+    forward_v: f64, forward_i: f64, forward_g: f64,
+    reverse_v: f64, reverse_i: f64, reverse_g: f64,
+    tunneling: [TunnelingCurrent; 3],
+}
+
+impl JunctionDiode {
+    /// Purpose: Scale a junction to its size and temperature and find where its linear extensions start.
+    /// Constraints: The values that replace an out-of-range limit differ between bsim4v5 and later versions.
+    /// Reference: ngspice/src/spicelib/devices/bsim4/b4temp.c, SourceSatCurrent and GEDL sections
+    fn new(m: &Bsim4Model, params: &DiodeParams, diffusion: &Diffusion, w: f64, nf: f64, t: &DiodeTemperature) -> Self {
+        let gate_edge = w * nf;
+        let nvtm = m.vtm * params.emission_coeff;
+        let density_ratio = if t.temp != t.tnom {
+            let t2 = t.eg0 / m.vtm0 - t.eg / m.vtm + params.temp_exponent * (t.temp / t.tnom).ln();
+            (t2 / params.emission_coeff).exp()
+        } else {
+            1.0
+        };
+        let [bottom, isolation, gate] = params.densities.map(|density| (density * density_ratio).max(0.0));
+        let sat_current = if diffusion.area <= 0.0 && diffusion.perimeter <= 0.0 {
+            if m.version_45 { 1.0e-14 } else { 0.0 }
+        } else {
+            diffusion.area * bottom + diffusion.perimeter * isolation + gate_edge * gate
+        };
+
+        let t0 = t.temp / t.tnom - 1.0;
+        let t7 = t.eg0 / m.vtm * t0;
+        let width_factor = (m.jtweff.max(0.0) / w).sqrt() + 1.0;
+        let sizes = [diffusion.area, diffusion.perimeter, gate_edge * width_factor];
+        let mut tunneling = [TunnelingCurrent::default(); 3];
+        for ((out, part), size) in tunneling.iter_mut().zip(params.tunneling).zip(sizes) {
+            *out = TunnelingCurrent {
+                sat_current: dexp(part.temp_exponent * t7).0 * size * part.density,
+                nvtm: m.vtm0 * part.ideality * (1.0 + part.ideality_tc * t0),
+                voltage: part.voltage,
+            };
+        }
+
+        let replace = |value: f64, out_of_range: bool, v45: f64| match (out_of_range, m.version_45) {
+            (false, _) => value,
+            (true, true) => v45,
+            (true, false) => 0.0,
+        };
+        let forward_limit = replace(params.forward_limit, params.forward_limit <= 0.0, 0.1);
+        let reverse_limit = replace(params.reverse_limit, params.reverse_limit <= 0.0, 0.1);
+        let bv = replace(params.breakdown_voltage, params.breakdown_voltage <= 0.0, 10.0);
+        // Any other DIOMOD is reset to 1.
+        let dio_mod = if matches!(m.dio_mod, 0 | 2) { m.dio_mod } else { 1 };
+        let xjbv = params.breakdown_factor;
+        let xjbv = replace(xjbv, (dio_mod == 2 && xjbv <= 0.0) || (dio_mod == 0 && xjbv < 0.0), 1.0);
+
+        let mut d = Self {
+            sat_current, nvtm, dio_mod,
+            breakdown_factor: xjbv, breakdown_voltage: bv,
+            tunneling,
+            ..Self::default()
+        };
+        if sat_current <= 0.0 {
+            return d;
+        }
+        if dio_mod != 1 {
+            d.zero_bias_breakdown = xjbv * if bv / nvtm > EXP_THRESHOLD { MIN_EXP } else { (-bv / nvtm).exp() };
+        }
+        if dio_mod != 0 {
+            let xexp = d.zero_bias_breakdown;
+            let tb = 1.0 + forward_limit / sat_current - xexp;
+            d.forward_v = nvtm * (0.5 * (tb + (tb * tb + 4.0 * xexp).sqrt())).ln();
+            let t0 = (d.forward_v / nvtm).exp();
+            if dio_mod == 1 {
+                d.forward_i = sat_current * t0;
+                d.forward_g = d.forward_i / nvtm;
+            } else {
+                d.forward_i = sat_current * (t0 - xexp / t0 + xexp - 1.0);
+                d.forward_g = sat_current * (t0 + xexp / t0) / nvtm;
+                let ratio = reverse_limit / sat_current;
+                let ratio = if ratio < 1.0 { 10.0 } else { ratio };
+                d.reverse_v = -bv - nvtm * ((ratio - 1.0) / xjbv).ln();
+                let t1 = xjbv * (-(bv + d.reverse_v) / nvtm).exp();
+                d.reverse_i = sat_current * (1.0 + t1);
+                d.reverse_g = -sat_current * t1 / nvtm;
+            }
+        }
+        d
+    }
+
+    /// Purpose: Return the junction current and conductance at voltage `v`, with `gmin` in parallel.
+    /// Reference: ngspice/src/spicelib/devices/bsim4/b4ld.c, Source/drain junction diode DC model
+    fn evaluate(&self, v: f64, gmin: f64) -> (f64, f64) {
+        let (isat, nvtm) = (self.sat_current, self.nvtm);
+        let (bv, xjbv) = (self.breakdown_voltage, self.breakdown_factor);
+        let x = v / nvtm;
+        let exponential = || if x < -EXP_THRESHOLD { (MIN_EXP, 0.0) } else { (x.exp(), x.exp() / nvtm) };
+        let (mut i, mut g) = if isat <= 0.0 {
+            (gmin * v, gmin)
+        } else if self.dio_mod == 0 {
+            let e = x.exp();
+            let t1 = xjbv * (-(bv + v) / nvtm).exp();
+            (isat * (e + self.zero_bias_breakdown - t1 - 1.0) + gmin * v, isat * (e + t1) / nvtm + gmin)
+        } else if self.dio_mod == 1 {
+            if x < -EXP_THRESHOLD {
+                (isat * (MIN_EXP - 1.0) + gmin * v, gmin)
+            } else if v <= self.forward_v {
+                let e = x.exp();
+                (isat * (e - 1.0) + gmin * v, isat * e / nvtm + gmin)
+            } else {
+                (self.forward_i - isat + self.forward_g * (v - self.forward_v) + gmin * v, self.forward_g + gmin)
+            }
+        } else if v < self.reverse_v {
+            let (e, de) = exponential();
+            let t1 = e - 1.0;
+            let t2 = self.reverse_i + self.reverse_g * (v - self.reverse_v);
+            (t1 * t2 + gmin * v, de * t2 + t1 * self.reverse_g + gmin)
+        } else if v <= self.forward_v {
+            let (e, de) = exponential();
+            let t1 = (bv + v) / nvtm;
+            let (t2, t3) = if t1 > EXP_THRESHOLD { (MIN_EXP, 0.0) } else { ((-t1).exp(), -(-t1).exp() / nvtm) };
+            (isat * (e + self.zero_bias_breakdown - 1.0 - xjbv * t2) + gmin * v, isat * (de - xjbv * t3) + gmin)
+        } else {
+            (self.forward_i + self.forward_g * (v - self.forward_v) + gmin * v, self.forward_g + gmin)
+        };
+
+        for part in self.tunneling.iter().filter(|part| part.sat_current != 0.0) {
+            let (vts, nvt) = (part.voltage, part.nvtm);
+            let (arg, darg) = if vts - v < vts * 1e-3 {
+                (-v / nvt * 1.0e3, 1.0e3 / nvt)
+            } else {
+                let t9 = 1.0 / (vts - v);
+                (-v / nvt * vts * t9, vts / nvt * (t9 + v * t9 * t9))
+            };
+            let (e, de) = dexp(arg);
+            i -= part.sat_current * (e - 1.0);
+            g += part.sat_current * de * darg;
+        }
+        (i, g)
+    }
 }
 
 /// Source or drain junction capacitance at junction voltage `v`.
