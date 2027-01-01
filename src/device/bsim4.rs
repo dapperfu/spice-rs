@@ -1151,9 +1151,9 @@ fn bsim4_load(
         vbs = states.get(1, base + ST_VBS);
         qdef = 0.0;
     } else if mode.is(MODEINITJCT) && !dev.off {
-        vds = tp * 0.0; // icVDS = 0
-        vgs = tp * 0.0; // icVGS = 0
-        vbs = tp * 0.0; // icVBS = 0
+        vds = tp * dev.ic_vds;
+        vgs = tp * dev.ic_vgs;
+        vbs = tp * dev.ic_vbs;
         vges = vgs; vgms = vgs; vdbs = vbs; vsbs = vbs;
 
         if vds == 0.0 && vgs == 0.0 && vbs == 0.0
