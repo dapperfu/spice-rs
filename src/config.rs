@@ -22,6 +22,15 @@ pub struct TraceFlags {
     pub profile: bool,
 }
 
+/// Integration method of the transient analysis (CKTintegrateMethod).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum IntegrationMethod {
+    #[default]
+    Trapezoidal,
+    /// Second-order Gear, which damps the ringing that trapezoidal integration shows after a switch.
+    Gear,
+}
+
 /// Simulation configuration — matches ngspice CKTcircuit tolerance/option fields.
 #[derive(Debug, Clone)]
 pub struct SimConfig {
@@ -49,6 +58,8 @@ pub struct SimConfig {
     pub gmin_factor: f64,
     /// Number of source steps (default 1 = gillespie_src).
     pub num_src_steps: usize,
+    /// Integration method (.OPTIONS METHOD).
+    pub method: IntegrationMethod,
     /// Trace/debug flags — set via CLI, NOT env vars.
     pub trace: TraceFlags,
 }
@@ -68,6 +79,7 @@ impl Default for SimConfig {
             num_gmin_steps: 1,
             gmin_factor: 10.0,
             num_src_steps: 1,
+            method: IntegrationMethod::default(),
             trace: TraceFlags::default(),
         }
     }
