@@ -1539,3 +1539,27 @@ name = "[L6] BSIM4 TRAN UIC"
 file = "tran/L6_bsim4_tran_uic.cir"
 abs = 1e-9
 rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN geometry"
+file = "tran/L6_bsim4_tran_geometry.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN geometry PMOS reverse 4.8"
+file = "tran/L6_bsim4_tran_geometry_pmos_v48.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN junction forward"
+file = "tran/L6_bsim4_tran_junction_forward.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN small perimeter"
+file = "tran/L6_bsim4_tran_small_perimeter.cir"
+abs = 1e-9
+rel = 1e-5

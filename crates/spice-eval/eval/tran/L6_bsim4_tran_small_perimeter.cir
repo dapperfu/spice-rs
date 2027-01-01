@@ -1,0 +1,10 @@
+* BSIM4 4.5 with PD and PS smaller than the gate edge
+VDD vdd 0 1.2
+VG in 0 PULSE(0 1.2 20p 40p 40p 200p 500p)
+RG in g 1k
+RD vdd d 5k
+RB b 0 2k
+M1 d g 0 b NM W=2u L=0.1u AD=4p AS=3p PD=1u PS=1u
+.model NM NMOS (LEVEL=14 VERSION=4.5 TOXE=3n VTH0=0.4 U0=0.04)
+.tran 1p 40p
+.end

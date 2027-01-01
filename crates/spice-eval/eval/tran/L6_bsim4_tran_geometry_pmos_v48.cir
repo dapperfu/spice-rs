@@ -1,0 +1,11 @@
+* BSIM4 4.8 PMOS with fingers, junction sizes and series resistance, drain and source swapped
+VDD vdd 0 -1.2
+VG in 0 PULSE(0 -1.2 20p 40p 40p 200p 500p)
+RG in g 1k
+RD vdd d 5k
+RS s 0 200
+RB b 0 2k
+M1 s g d b NM W=2u L=0.1u NF=4 AD=4p AS=3p PD=9u PS=7u NRS=2 NRD=5
+.model NM PMOS (LEVEL=14 VERSION=4.8 TOXE=3n VTH0=-0.4 U0=0.015 AGIDL=1e-9 CJSWGS=3e-10 RSH=100 )
+.tran 1p 40p
+.end
