@@ -43,13 +43,20 @@ impl StateVectors {
     }
 
     /// Access state level `level` at `offset`.
+    #[inline]
     pub fn get(&self, level: usize, offset: usize) -> f64 {
         self.states[level][offset]
     }
 
     /// Set state level `level` at `offset`.
+    #[inline]
     pub fn set(&mut self, level: usize, offset: usize, value: f64) {
         self.states[level][offset] = value;
+    }
+
+    /// All states of one history level.
+    pub fn level(&self, level: usize) -> &[f64] {
+        &self.states[level]
     }
 
     /// Mutable access to state0 (current values).
@@ -75,17 +82,14 @@ impl StateVectors {
     /// Copy all values from one history level to another.
     /// Matches ngspice's memcpy(CKTstateN, CKTstateM, ...).
     pub fn copy_level(&mut self, src: usize, dst: usize) {
-        let data: Vec<f64> = self.states[src].clone();
-        self.states[dst] = data;
+        if let Ok([from, to]) = self.states.get_disjoint_mut([src, dst]) {
+            to.copy_from_slice(from);
+        }
     }
 
     /// Copy state0 to state1 — used by DC sweep on first convergence (dctrcurv.c:459).
     pub fn copy_state0_to_state1(&mut self) {
-        let n = self.num_states;
-        if n > 0 {
-            let src: Vec<f64> = self.states[0][..n].to_vec();
-            self.states[1][..n].copy_from_slice(&src);
-        }
+        self.copy_level(0, 1);
     }
 
     /// Rotate state vectors — pointer-style rotation matching ngspice dctran.c:742-750.

@@ -3,6 +3,8 @@
 //! LEVEL=8 or LEVEL=49 with VERSION=3.3.
 //! Uses ngspice's hardcoded constants (EPSOX=3.453133e-11, EPSSI=1.03594e-10, etc.)
 
+use std::rc::Rc;
+
 use crate::device::Device;
 use crate::error::SimError;
 use crate::mna::MnaSystem;
@@ -547,10 +549,10 @@ pub struct Bsim3 {
     // Internal nodes
     dp_node: usize, sp_node: usize,
     // Model
-    model: Bsim3Model,
+    model: Rc<Bsim3Model>,
     w: f64, l: f64, m: f64,
     // Size-dependent parameters
-    param: Bsim3SizeDepParam,
+    param: Rc<Bsim3SizeDepParam>,
     // Instance variables (from bsim3def.h instance struct)
     inst_vth0: f64, inst_vfb: f64, inst_vfbzb: f64,
     inst_u0temp: f64, inst_tconst: f64,
@@ -615,8 +617,8 @@ impl Bsim3 {
             name: name.to_string(),
             d_node: d, g_node: g, s_node: s, b_node: b,
             dp_node: d, sp_node: s,
-            model, w, l, m,
-            param: Bsim3SizeDepParam::default(),
+            model: Rc::new(model), w, l, m,
+            param: Rc::default(),
             inst_vth0: 0.0, inst_vfb: 0.0, inst_vfbzb: 0.0,
             inst_u0temp: 0.0, inst_tconst: 0.0,
             drain_conductance: 0.0, source_conductance: 0.0,
@@ -679,7 +681,7 @@ impl Bsim3 {
 // Temperature processing — port of b3temp.c
 // ========================================================================
 fn bsim3_temperature(dev: &mut Bsim3, temp: f64, tnom_global: f64) {
-    let model = &mut dev.model;
+    let model = Rc::make_mut(&mut dev.model);
     let tnom = if model.tnom_given { model.tnom } else { tnom_global };
     model.tnom = tnom;
 
@@ -738,7 +740,7 @@ fn bsim3_temperature(dev: &mut Bsim3, temp: f64, tnom_global: f64) {
     if model.phi_bswg <= 0.01 { model.phi_bswg = 0.01; }
 
     // Size-dependent parameter binning
-    let p = &mut dev.param;
+    let p = Rc::make_mut(&mut dev.param);
     let ldrn = dev.l;
     let wdrn = dev.w;
 
@@ -1024,6 +1026,17 @@ impl Device for Bsim3 {
     fn as_any_mut(&mut self) -> &mut dyn std::any::Any { self }
     fn name(&self) -> &str { &self.name }
 
+    fn set_time_step(&mut self, step: &crate::device::TimeStep) {
+        self.ag = step.ag;
+        self.order = step.order;
+        self.delta = step.delta;
+        self.delta_old1 = step.delta_old1;
+    }
+
+    fn truncation_states(&self) -> Vec<usize> {
+        self.qcap_offsets().to_vec()
+    }
+
     fn setic(&mut self, rhs: &[f64]) {
         if !self.ic_vbs_given { self.ic_vbs = rhs[self.b_node] - rhs[self.s_node]; }
         if !self.ic_vds_given { self.ic_vds = rhs[self.d_node] - rhs[self.s_node]; }
@@ -1115,9 +1128,13 @@ fn bsim3_load(
     gmin: f64,
     noncon: &mut bool,
 ) -> Result<(), SimError> {
-    // Clone model/param to avoid borrow conflicts (bsim3_ids needs &mut dev)
-    let model = dev.model.clone();
-    let p = dev.param.clone();
+    /*
+     * Purpose: Read the model and size parameters while `dev` is borrowed mutably.
+     * Rationale: Copying the two structs moved about 3 KB per transistor per Newton iteration. Sharing them costs a reference count.
+     * Reference: plans/20261231_185018_ngspice-benchmarks-and-acceleration.md
+     */
+    let model = Rc::clone(&dev.model);
+    let p = Rc::clone(&dev.param);
     let base = dev.state_offset;
     let mos_type = model.mos_type as f64;
 
@@ -1949,12 +1966,16 @@ fn bsim3_load(
     // else: line850 — gc**/ceqq* remain zero (initialized above)
 
     // Current sources
+    /*
+     * Purpose: Stamp the same signed Gm and Gmbs that the RHS uses.
+     * Rationale: b3ld.c negates both in reverse mode. Stamping the unsigned device values made the matrix and RHS disagree, so Newton converged to a wrong point whenever Vds < 0.
+     * Reference: ngspice/src/spicelib/devices/bsim3/b3ld.c, line900
+     */
+    let (gm, gmbs) = if dev.mode >= 0 { (dev.gm, dev.gmbs) } else { (-dev.gm, -dev.gmbs) };
     let (fwd_sum, rev_sum, cdreq, mut ceqbd, mut ceqbs);
     let (gbbdp, gbbsp, gbdpg, gbdpdp, gbdpb, gbdpsp, gbspg, gbspdp, gbspb, gbspsp);
 
     if dev.mode >= 0 {
-        let gm = dev.gm;
-        let gmbs = dev.gmbs;
         fwd_sum = gm + gmbs;
         rev_sum = 0.0;
         cdreq = mos_type * (cdrain - dev.gds * vds - gm * vgs - gmbs * vbs);
@@ -1966,8 +1987,6 @@ fn bsim3_load(
         gbdpsp = -(gbdpg + gbdpdp + gbdpb);
         gbspg = 0.0; gbspdp = 0.0; gbspb = 0.0; gbspsp = 0.0;
     } else {
-        let gm = -dev.gm;
-        let gmbs = -dev.gmbs;
         fwd_sum = 0.0;
         rev_sum = -(gm + gmbs);
         cdreq = -mos_type * (cdrain + dev.gds * vds + gm * vgd + gmbs * vbd);
@@ -2023,14 +2042,14 @@ fn bsim3_load(
     mna.stamp(b, dp, m * (gcbdb - dev.gbd + gbbdp));
     mna.stamp(b, sp, m * (gcbsb - dev.gbs + gbbsp));
     mna.stamp(dp, d, -m * dev.drain_conductance);
-    mna.stamp(dp, g, m * (dev.gm + gcdgb + dxpart * ggtg + t1 * ddxpart_dvg + gbdpg));
-    mna.stamp(dp, b, -m * (dev.gbd - dev.gmbs + gcdgb + gcddb + gcdsb
+    mna.stamp(dp, g, m * (gm + gcdgb + dxpart * ggtg + t1 * ddxpart_dvg + gbdpg));
+    mna.stamp(dp, b, -m * (dev.gbd - gmbs + gcdgb + gcddb + gcdsb
                             - dxpart * ggtb - t1 * ddxpart_dvb - gbdpb));
     mna.stamp(dp, sp, -m * (dev.gds + fwd_sum - gcdsb
                              - dxpart * ggts - t1 * ddxpart_dvs - gbdpsp));
-    mna.stamp(sp, g, m * (gcsgb - dev.gm + sxpart * ggtg + t1 * dsxpart_dvg + gbspg));
+    mna.stamp(sp, g, m * (gcsgb - gm + sxpart * ggtg + t1 * dsxpart_dvg + gbspg));
     mna.stamp(sp, s, -m * dev.source_conductance);
-    mna.stamp(sp, b, -m * (dev.gbs + dev.gmbs + gcsgb + gcsdb + gcssb
+    mna.stamp(sp, b, -m * (dev.gbs + gmbs + gcsgb + gcsdb + gcssb
                             - sxpart * ggtb - t1 * dsxpart_dvb - gbspb));
     mna.stamp(sp, dp, -m * (dev.gds + rev_sum - gcsdb
                              - sxpart * ggtd - t1 * dsxpart_dvd - gbspdp));

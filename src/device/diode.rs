@@ -149,6 +149,17 @@ impl Device for Diode {
 
     fn name(&self) -> &str { &self.name }
 
+    fn set_time_step(&mut self, step: &crate::device::TimeStep) {
+        self.ag = step.ag;
+        self.order = step.order;
+        self.delta = step.delta;
+        self.delta_old1 = step.delta_old1;
+    }
+
+    fn truncation_states(&self) -> Vec<usize> {
+        vec![self.qcap()]
+    }
+
     /// DIOgetic (diogetic.c): propagate .IC node voltages to device IC.
     fn setic(&mut self, rhs: &[f64]) {
         if !self.init_cond_given {

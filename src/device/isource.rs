@@ -53,6 +53,12 @@ impl Device for CurrentSource {
         &self.name
     }
 
+    fn set_time_step(&mut self, step: &crate::device::TimeStep) {
+        self.time = step.time;
+        self.step = step.step;
+        self.final_time = step.final_time;
+    }
+
     fn load(
         &mut self,
         mna: &mut MnaSystem,

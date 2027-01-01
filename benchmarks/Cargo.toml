@@ -1,0 +1,10 @@
+[package]
+name = "benchmarks"
+version = "0.1.0"
+edition = "2024"
+license = "BSD-3-Clause AND MIT"
+description = "Time spice-rs against system ngspice on fairly complex circuits"
+publish = false
+
+[dependencies]
+spice-rs = { path = ".." }

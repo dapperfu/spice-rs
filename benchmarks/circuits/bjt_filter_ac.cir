@@ -1,0 +1,81 @@
+* uA741 filter, 8 sections, AC sweep
+.subckt ua741 inp inn out vcc vee
+Q1 c8 inp e1 QN
+Q2 c8 inn e2 QN
+Q3 c3 b34 e1 QP
+Q4 c4 b34 e2 QP
+Q5 c3 b56 e5 QN
+Q6 c4 b56 e6 QN
+Q7 vcc c3 b56 QN
+Q8 c8 c8 vcc QP
+Q9 b34 c8 vcc QP
+Q10 b34 b11 e10 QN
+Q11 b11 b11 vee QN
+Q12 b12 b12 vcc QP
+Q13 c13 b12 vcc QP
+Q14 vcc c13 e14 QN
+Q16 vcc c4 e16 QN
+Q17 c17 e16 e17 QN
+Q18 c13 b18 c17 QN
+Q20 vee c17 e20 QP
+R1 e5 vee 1k
+R2 e6 vee 1k
+R3 b56 vee 50k
+R4 e10 vee 5k
+R5 b12 b11 39k
+R6 e14 out 27
+R7 out e20 22
+R8 e17 vee 100
+R9 e16 vee 50k
+R10 c13 b18 4.5k
+R11 b18 c17 7.5k
+CC c4 c17 30p
+.ends ua741
+.model QN NPN (IS=1e-14 BF=200 VAF=100 RB=200 RC=20 CJE=1p CJC=0.5p TF=0.35n TR=10n IKF=10m)
+.model QP PNP (IS=1e-14 BF=50 VAF=50 RB=300 RC=30 CJE=1.5p CJC=1p TF=20n TR=200n IKF=5m)
+VCC vcc 0 15
+VEE vee 0 -15
+VIN f0 0 DC 0 AC 1
+RA0 f0 m0 10k
+RB0 m0 p0 10k
+CA0 m0 f1 2.2n
+CB0 p0 0 1n
+XU0 p0 f1 f1 vcc vee ua741
+RA1 f1 m1 10k
+RB1 m1 p1 10k
+CA1 m1 f2 2.2n
+CB1 p1 0 1n
+XU1 p1 f2 f2 vcc vee ua741
+RA2 f2 m2 10k
+RB2 m2 p2 10k
+CA2 m2 f3 2.2n
+CB2 p2 0 1n
+XU2 p2 f3 f3 vcc vee ua741
+RA3 f3 m3 10k
+RB3 m3 p3 10k
+CA3 m3 f4 2.2n
+CB3 p3 0 1n
+XU3 p3 f4 f4 vcc vee ua741
+RA4 f4 m4 10k
+RB4 m4 p4 10k
+CA4 m4 f5 2.2n
+CB4 p4 0 1n
+XU4 p4 f5 f5 vcc vee ua741
+RA5 f5 m5 10k
+RB5 m5 p5 10k
+CA5 m5 f6 2.2n
+CB5 p5 0 1n
+XU5 p5 f6 f6 vcc vee ua741
+RA6 f6 m6 10k
+RB6 m6 p6 10k
+CA6 m6 f7 2.2n
+CB6 p6 0 1n
+XU6 p6 f7 f7 vcc vee ua741
+RA7 f7 m7 10k
+RB7 m7 p7 10k
+CA7 m7 f8 2.2n
+CB7 p7 0 1n
+XU7 p7 f8 f8 vcc vee ua741
+RL f8 0 10k
+.ac dec 100 10 10meg
+.end

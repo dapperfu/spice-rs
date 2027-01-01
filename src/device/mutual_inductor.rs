@@ -88,6 +88,10 @@ impl Device for MutualInductor {
         &self.name
     }
 
+    fn set_time_step(&mut self, step: &crate::device::TimeStep) {
+        self.ag = step.ag;
+    }
+
     fn setup_matrix(&mut self, mna: &mut MnaSystem) {
         // mutsetup.c:63-64: allocate cross-coupling elements
         mna.make_element(self.ind1_branch, self.ind2_branch);
