@@ -1,0 +1,11 @@
+* BSIM4 KETAC scales the body factor of the charge only
+VDD vdd 0 1.2
+VG in 0 0.9 AC 1
+RG in g 1k
+RD vdd d 5k
+RS s 0 1k
+RB b 0 2k
+M1 d g s b NM W=1u L=1u
+.model NM NMOS (LEVEL=14 VERSION=4.8 TOXE=3n VTH0=0.4 U0=0.04 KETAC=0.3)
+.ac dec 5 1k 10g
+.end

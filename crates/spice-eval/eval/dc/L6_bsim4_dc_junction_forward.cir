@@ -1,0 +1,13 @@
+* BSIM4 forward-biased junctions sized by AD AS PD PS
+VB in 0 0
+VD dd 0 0.3
+VG g 0 0
+RB in b 100
+RD dd d 100
+RS s 0 100
+M1 d g s b NM W=2u L=0.1u AD=40p AS=30p PD=20u PS=18u
+.model NM NMOS (LEVEL=14 VERSION=4.5 TOXE=3n VTH0=0.4 U0=0.04
++ JSS=1e-3 JSD=2e-3 JSWS=1e-9 JSWD=2e-9 JSWGS=3e-10 NJS=1.05 XTIS=2)
+.temp 85
+.dc VB 0 0.9 0.05
+.end

@@ -1401,3 +1401,93 @@ name = "[L6] BSIM4 AC PMOS"
 file = "ac/L6_bsim4_ac_pmos.cir"
 abs = 1e-7
 rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 DC RSH alone"
+file = "dc/L6_bsim4_dc_rsh.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 DC RSH with NRS NRD"
+file = "dc/L6_bsim4_dc_rsh_squares.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 DC RGEOMOD"
+file = "dc/L6_bsim4_dc_rgeo.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 DC four fingers"
+file = "dc/L6_bsim4_dc_nf.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 DC junction forward"
+file = "dc/L6_bsim4_dc_junction_forward.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 DC junction forward 4.8"
+file = "dc/L6_bsim4_dc_junction_forward_v48.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 DC junction breakdown"
+file = "dc/L6_bsim4_dc_junction_breakdown.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 DC junction tunneling"
+file = "dc/L6_bsim4_dc_junction_tunneling.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC RSH alone"
+file = "ac/L6_bsim4_ac_rsh.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC RSH with NRS NRD"
+file = "ac/L6_bsim4_ac_rsh_squares.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC RGEOMOD"
+file = "ac/L6_bsim4_ac_rgeo.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC four fingers"
+file = "ac/L6_bsim4_ac_nf.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC junction size"
+file = "ac/L6_bsim4_ac_junction.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC junction size 4.8"
+file = "ac/L6_bsim4_ac_junction_v48.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC KETAC"
+file = "ac/L6_bsim4_ac_ketac.cir"
+abs = 1e-8
+rel = 0.001

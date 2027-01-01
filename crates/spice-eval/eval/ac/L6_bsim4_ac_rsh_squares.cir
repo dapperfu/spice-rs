@@ -1,0 +1,11 @@
+* BSIM4 RSH with NRS and NRD
+VDD vdd 0 1.2
+VG in 0 0.7 AC 1
+RG in g 1k
+RD vdd d 5k
+RS s 0 200
+RB b 0 2k
+M1 d g s b NM W=1u L=0.1u NRS=2 NRD=5
+.model NM NMOS (LEVEL=14 VERSION=4.5 TOXE=3n VTH0=0.4 U0=0.04 RSH=100)
+.ac dec 5 1k 10g
+.end
