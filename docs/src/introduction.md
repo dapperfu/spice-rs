@@ -4,7 +4,7 @@ A faithful port of [ngspice](https://ngspice.sourceforge.io/) in Rust.
 
 spice-rs is a complete SPICE circuit simulator — parser, MNA assembly, Newton-Raphson solver, DC/AC/transient analysis, and device models from diodes through BSIM4 — written in pure Rust with zero C dependencies. The sparse matrix solver (`sparse-rs`) ports Sparse 1.3 Markowitz and SuiteSparse KLU; the engine uses Markowitz by default.
 
-Every simulation on this site runs in your browser via WebAssembly. There is no server. The same Rust code that passes 257 validation circuits against ngspice is compiled to WASM and executes locally when you press **Run**.
+Every simulation on this site runs in your browser via WebAssembly. There is no server. The same Rust code that passes 261 validation circuits against ngspice is compiled to WASM and executes locally when you press **Run**.
 
 ---
 
@@ -14,7 +14,7 @@ Every simulation on this site runs in your browser via WebAssembly. There is no 
 
 **[Part II — Reference](./reference/ch13-netlist-syntax.md)** is the lookup section. Netlist syntax, device model parameter tables, simulation options, and the Rust/WASM API.
 
-**[Part III — Internals](./internals/ch17-architecture.md)** documents how spice-rs was built: the porting methodology, architecture decisions, sparse solver algorithms, and the 257-circuit validation suite. If you're contributing to spice-rs or porting your own simulator, this is for you.
+**[Part III — Internals](./internals/ch17-architecture.md)** documents how spice-rs was built: the porting methodology, architecture decisions, sparse solver algorithms, and the 261-circuit validation suite. If you're contributing to spice-rs or porting your own simulator, this is for you.
 
 ---
 
@@ -64,7 +64,7 @@ console.log(result.nodes); // { "in": 5.0, "out": 2.5 }
 
 ## Status
 
-- **257 passed**, 0 failed, 0 errors against ngspice 45.2
+- **261 passed**, 0 failed, 0 errors against ngspice 45.2
 - Standard tolerance: abs=0.01, rel=0.01
 - 33 circuits bit-identical with ngspice
 
