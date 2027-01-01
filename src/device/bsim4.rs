@@ -1902,6 +1902,9 @@ fn bsim4_load(
     let d_vaclm_d_vd: f64;
     let d_vaclm_d_vb: f64;
     let mut cclm: f64;
+    let d_cclm_d_vg: f64;
+    let d_cclm_d_vd: f64;
+    let d_cclm_d_vb: f64;
     if p.pclm > MIN_EXP && diff_vds > 1.0e-10 {
         t0 = 1.0 + rds * idl;
         let d_t0_d_vg_cl = d_rds_d_vg * idl + rds * d_idl_d_vg;
@@ -1913,11 +1916,11 @@ fn bsim4_load(
         let d_t1_d_vd_cl = (d_vdsat_d_vd - t2 * d_esat_l_d_vd / leff) / esat;
         let d_t1_d_vb_cl = (d_vdsat_d_vb - t2 * d_esat_l_d_vb / leff) / esat;
         cclm = fp * pvag_term * t0 * t1 / (p.pclm * p.litl);
-        let d_cclm_d_vg = cclm * (d_fp_d_vg / fp + d_pvag_d_vg / pvag_term
+        d_cclm_d_vg = cclm * (d_fp_d_vg / fp + d_pvag_d_vg / pvag_term
             + d_t0_d_vg_cl / t0 + d_t1_d_vg_cl / t1);
-        let d_cclm_d_vb = cclm * (d_pvag_d_vb / pvag_term + d_t0_d_vb_cl / t0
+        d_cclm_d_vb = cclm * (d_pvag_d_vb / pvag_term + d_t0_d_vb_cl / t0
             + d_t1_d_vb_cl / t1);
-        let d_cclm_d_vd = cclm * (d_pvag_d_vd / pvag_term + d_t0_d_vd_cl / t0
+        d_cclm_d_vd = cclm * (d_pvag_d_vd / pvag_term + d_t0_d_vd_cl / t0
             + d_t1_d_vd_cl / t1);
         vaclm = cclm * diff_vds;
         d_vaclm_d_vg = d_cclm_d_vg * diff_vds - d_vdseff_d_vg * cclm;
@@ -1926,6 +1929,7 @@ fn bsim4_load(
     } else {
         vaclm = MAX_EXP; cclm = MAX_EXP;
         d_vaclm_d_vg = 0.0; d_vaclm_d_vd = 0.0; d_vaclm_d_vb = 0.0;
+        d_cclm_d_vg = 0.0; d_cclm_d_vd = 0.0; d_cclm_d_vb = 0.0;
     }
 
     // VADIBL
@@ -2036,9 +2040,9 @@ fn bsim4_load(
     let d_t0_d_vd_va = d_va_d_vd / va - d_vasat_d_vd / vasat;
     t1 = t0 / cclm;
     t9 = 1.0 + t1;
-    let d_t9_d_vg_va = (d_t0_d_vg_va) / cclm;
-    let d_t9_d_vb_va = (d_t0_d_vb_va) / cclm;
-    let d_t9_d_vd_va = (d_t0_d_vd_va) / cclm;
+    let d_t9_d_vg_va = (d_t0_d_vg_va - t1 * d_cclm_d_vg) / cclm;
+    let d_t9_d_vb_va = (d_t0_d_vb_va - t1 * d_cclm_d_vb) / cclm;
+    let d_t9_d_vd_va = (d_t0_d_vd_va - t1 * d_cclm_d_vd) / cclm;
     d_idsa_d_vg = d_idsa_d_vg * t9 + idsa * d_t9_d_vg_va;
     d_idsa_d_vb = d_idsa_d_vb * t9 + idsa * d_t9_d_vb_va;
     d_idsa_d_vd = d_idsa_d_vd * t9 + idsa * d_t9_d_vd_va;
