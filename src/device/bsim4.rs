@@ -958,41 +958,38 @@ fn bsim4_temperature(dev: &mut Bsim4, temp: f64, tnom_arg: f64) {
 /// DEVfetlim — port from devsup.c
 fn dev_fetlim(mut vnew: f64, vold: f64, vto: f64) -> f64 {
     let vtsthi = (2.0 * (vold - vto)).abs() + 2.0;
-    let vtstlo = vtsthi / 2.0 + 2.0;
+    let vtstlo = (vold - vto).abs() + 1.0;
     let vtox = vto + 3.5;
     let delv = vnew - vold;
+
     if vold >= vto {
         if vold >= vtox {
             if delv <= 0.0 {
                 if vnew >= vtox {
-                    // no change
-                } else if vnew >= vto {
-                    vnew = vto + (vnew - vto).max(0.0);
-                    vnew = vnew.max(vold - vtstlo);
+                    if -delv > vtstlo { vnew = vold - vtstlo; }
                 } else {
-                    vnew = vto;
-                    vnew = vnew.max(vold - vtstlo);
+                    vnew = f64::max(vnew, vto + 2.0);
                 }
             } else {
-                vnew = vnew.min(vold + vtsthi);
+                if delv >= vtsthi { vnew = vold + vtsthi; }
             }
         } else {
             if delv <= 0.0 {
-                vnew = vnew.max(vto - 0.5);
+                vnew = f64::max(vnew, vto - 0.5);
             } else {
-                vnew = vnew.min(vto + 4.0);
+                vnew = f64::min(vnew, vto + 4.0);
             }
         }
     } else {
         if delv <= 0.0 {
-            if vnew >= vto - 0.5 {
-                // no change
-            } else {
-                vnew = (-vnew - 1.0).max(-(vold + 0.5)).max(vto - 0.5);
-                vnew = -vnew - 1.0;
-            }
+            if -delv > vtsthi { vnew = vold - vtsthi; }
         } else {
-            vnew = vnew.min(vto + 0.5);
+            let vtemp = vto + 0.5;
+            if vnew <= vtemp {
+                if delv > vtstlo { vnew = vold + vtstlo; }
+            } else {
+                vnew = vtemp;
+            }
         }
     }
     vnew
@@ -1001,19 +998,12 @@ fn dev_fetlim(mut vnew: f64, vold: f64, vto: f64) -> f64 {
 /// DEVlimvds — port from devsup.c
 fn dev_limvds(vnew: f64, vold: f64) -> f64 {
     if vold >= 3.5 {
-        if vnew > vold {
-            vnew.min(3.0 * vold + 2.0)
-        } else if vnew < 3.5 {
-            3.5_f64.max(vold - 3.5)
-        } else {
-            vnew
-        }
+        if vnew > vold { f64::min(vnew, 3.0 * vold + 2.0) }
+        else if vnew < 3.5 { f64::max(vnew, 2.0) }
+        else { vnew }
     } else {
-        if vnew > vold {
-            vnew.min(4.0)
-        } else {
-            vnew.max(-0.5)
-        }
+        if vnew > vold { f64::min(vnew, 4.0) }
+        else { f64::max(vnew, -0.5) }
     }
 }
 
