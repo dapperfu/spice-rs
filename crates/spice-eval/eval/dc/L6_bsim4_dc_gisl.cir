@@ -1,0 +1,10 @@
+* BSIM4 GISL with its own parameters, drain and source both above the gate
+VDD vdd 0 0
+VG g 0 -0.5
+RD vdd d 1meg
+RS vdd s 1meg
+M1 d g s 0 NM W=10u L=0.1u
+.model NM NMOS (LEVEL=14 VERSION=4.8 TOXE=3n VTH0=0.4 U0=0.04 AGIDL=2e-8 BGIDL=1.5e9 CGIDL=0.5 EGIDL=0.6
++ AGISL=8e-8 BGISL=1.3e9 CGISL=2 EGISL=0.4)
+.dc VDD 0 2 0.05
+.end

@@ -1,0 +1,9 @@
+* BSIM4 charge thickness from ADOS and BDOS, stopped while the gate ramps
+VDD vdd 0 1.2
+VG g 0 PULSE(0 1.2 0.1n 0.2n 0.2n 1n 4n)
+RG g gi 5k
+RD vdd d 2k
+M1 d gi 0 0 NM W=2u L=0.1u
+.model NM NMOS (LEVEL=14 VERSION=4.8 TOXE=2n VTH0=0.4 U0=0.04 ADOS=2 BDOS=0.5)
+.tran 2p 0.29n
+.end

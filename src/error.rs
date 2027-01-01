@@ -19,3 +19,10 @@ pub enum SimError {
     #[error("{0}")]
     Other(String),
 }
+
+impl SimError {
+    /// Whether a smaller time step, gmin or source stepping may help. Any other error must reach the user unchanged.
+    pub fn is_convergence_failure(&self) -> bool {
+        matches!(self, Self::IterationLimit(_) | Self::SingularMatrix(_) | Self::NoConvergence | Self::TimestepTooSmall(..))
+    }
+}

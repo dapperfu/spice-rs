@@ -1,0 +1,10 @@
+* .temp wins over .options temp, whichever comes first
+VDD vdd 0 1.2
+VG g 0 0
+RD vdd d 20k
+M1 d g 0 0 NM W=2u L=0.1u
+.model NM NMOS (LEVEL=14 VERSION=4.5 TOXE=3n VTH0=0.4 U0=0.04)
+.temp 50
+.options temp = 120
+.dc VG 0 0.5 0.02
+.end

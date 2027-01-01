@@ -1,0 +1,11 @@
+* BSIM4 charge with CDSC, CDSCB, CDSCD and CIT, stopped while the gate ramps
+VDD vdd 0 1.2
+VG g 0 PULSE(0 0.6 0.1n 1n 1n 1n 4n)
+VB b 0 -0.5
+RG g gi 20k
+RD vdd d 20k
+M1 d gi 0 b NM W=2u L=0.1u
+.model NM NMOS (LEVEL=14 VERSION=4.5 TOXE=3n VTH0=0.4 U0=0.04 DVT1=0.2 DVT0=0.5
++ CDSC=3e-3 CDSCB=-2e-3 CDSCD=2e-3 CIT=2e-3)
+.tran 10p 0.9n
+.end
