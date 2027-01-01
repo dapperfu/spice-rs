@@ -174,7 +174,7 @@ pub struct Bsim4Model {
     pub rds_mod: i32, pub rbody_mod: i32, pub rgate_mod: i32,
     pub per_mod: i32, pub geo_mod: i32, pub rgeo_mod: i32,
     pub mtrl_mod: i32, pub temp_mod: i32, pub bin_unit: i32,
-    pub cv_charge_mod: i32, pub ac_nqs_mod: i32,
+    pub cv_charge_mod: i32, pub ac_nqs_mod: i32, pub trnqs_mod: i32,
     /// VERSION 4.0 to 4.5, which ngspice sends to its separate bsim4v5 device.
     pub version_45: bool,
     /// Channel charge partition: 0 is 40/60, 0.5 is 50/50, 1 is 0/100, negative disables the charge.
@@ -422,6 +422,7 @@ impl Default for Bsim4Model {
             &mut m.sbulk_jct_gate_side_grading_coeff, &mut m.dbulk_jct_gate_side_grading_coeff,
             &mut m.sgate_sidewall_jct_potential, &mut m.dgate_sidewall_jct_potential,
             &mut m.ud, &mut m.dmci, &mut m.ketac,
+            &mut m.agisl, &mut m.bgisl, &mut m.cgisl, &mut m.egisl,
             &mut m.djct_sat_cur_density, &mut m.dsidewall_sat_cur_density, &mut m.dgate_sidewall_sat_cur_density,
             &mut m.djct_emission_coeff, &mut m.djct_temp_exponent,
             &mut m.ijthdfwd, &mut m.ijthdrev, &mut m.xjbvd, &mut m.bvd,
@@ -480,10 +481,15 @@ impl Bsim4Model {
             if !self.cigs_given { self.cigs = self.cigsd; }
             if !self.cigd_given { self.cigd = self.cigsd; }
         }
-        if self.agisl == 0.0 { self.agisl = self.agidl; }
-        if self.bgisl == 0.0 { self.bgisl = self.bgidl; }
-        if self.cgisl == 0.0 { self.cgisl = self.cgidl; }
-        if self.egisl == 0.0 { self.egisl = self.egidl; }
+        // bsim4v5 has no separate GISL parameters and no ADOS or BDOS.
+        if self.version_45 {
+            self.agisl = INHERIT; self.bgisl = INHERIT; self.cgisl = INHERIT; self.egisl = INHERIT;
+            self.ados = 1.0; self.bdos = 1.0;
+        }
+        inherit(&mut self.agisl, self.agidl);
+        inherit(&mut self.bgisl, self.bgidl);
+        inherit(&mut self.cgisl, self.cgidl);
+        inherit(&mut self.egisl, self.egidl);
         if self.fgisl == 0.0 { self.fgisl = self.fgidl; }
         if self.kgisl == 0.0 { self.kgisl = self.kgidl; }
         if self.rgisl == 0.0 { self.rgisl = self.rgidl; }
@@ -1186,6 +1192,10 @@ fn bsim4_load(
     gmin: f64,
     noncon: &mut bool,
 ) -> Result<(), SimError> {
+    if mode.is(MODETRAN) && dev.model.trnqs_mod != 0 {
+        return Err(SimError::Other(format!(
+            "{}: BSIM4 transient analysis does not support TRNQSMOD={}", dev.name, dev.model.trnqs_mod)));
+    }
     let m = &dev.model;
     let p = &dev.param;
     let base = dev.state_offset;
@@ -3341,6 +3351,17 @@ const SIZE_OFFSETS: &[&str] = &[
 pub fn is_size_scaling_param(key: &str) -> bool {
     SIZE_OFFSETS.contains(&key)
         || key.strip_prefix(['L', 'W', 'P']).is_some_and(|base| BINNABLE.contains(&base))
+}
+
+/// Whether an upper-case model card key adds a stress effect on a MOSFET that gives SA and SB.
+/// KVSAT, TKU0 and the LOD parameters only scale these, so they have no effect alone.
+pub fn is_stress_param(key: &str) -> bool {
+    matches!(key, "KU0" | "KVTH0" | "STK2" | "STETA0")
+}
+
+/// Whether an upper-case model card key adds a well proximity effect when WPEMOD is set.
+pub fn is_well_proximity_param(key: &str) -> bool {
+    matches!(key.strip_prefix(['L', 'W', 'P']).unwrap_or(key), "K2WE" | "KU0WE" | "KVTH0WE")
 }
 
 /// Purpose: Reject model selectors whose small-signal terms are not ported.
