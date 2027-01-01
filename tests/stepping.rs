@@ -73,3 +73,22 @@ fn only_voltage_sources_take_a_waveform() {
     let mut transient = Transient::start(&mut parsed.circuit, &config, 1e-6, 1.0, None, 50, false, &[]).unwrap();
     assert!(transient.set_waveform(resistor, Waveform::Dc(1.0)).is_err());
 }
+
+#[test]
+fn a_pause_does_not_restart_the_step_control() {
+    let netlist = "pause\nV1 in 0 PWL(0 0 1u 1)\nR1 in out 1k\nC1 out 0 1u\n.tran 1u 1 0 20u\n.end\n";
+    let mut parsed = parse_netlist(netlist).unwrap();
+    let config = SimConfig::default();
+    prepare(&mut parsed, &config).unwrap();
+    let out = parsed.circuit.find_node("out").unwrap();
+    let mut transient = Transient::start(&mut parsed.circuit, &config, 1e-6, 1.0, Some(20e-6), 50, false, &[]).unwrap();
+    transient.run_until(1e-3, |_, _| {}).unwrap();
+    let before = transient.accepted;
+    for n in 1..=50 {
+        transient.run_until(1e-3 + n as f64 * 20e-6, |_, _| {}).unwrap();
+    }
+    assert!((transient.time() - 2e-3).abs() < 1e-12);
+    assert!(transient.accepted - before <= 60, "{} steps for 50 quanta", transient.accepted - before);
+    let exact = 1.0 - (-(2e-3f64 - 0.5e-6) / 1e-3).exp();
+    assert!((transient.values()[out] - exact).abs() < 1e-3, "{} instead of {exact}", transient.values()[out]);
+}

@@ -116,6 +116,10 @@ pub struct Transient<'c> {
     order: usize,
     time: f64,
     save_delta: f64,
+    /// End of the present `run_until`.
+    pause: f64,
+    /// The step that the pause cut short.
+    uncut_delta: Option<f64>,
     first_time: bool,
     breakpoints: Breakpoints,
     sources: Vec<usize>,
@@ -225,6 +229,8 @@ impl<'c> Transient<'c> {
             order: 1, // dctran.c:317
             time: 0.0,
             save_delta: final_time / 50.0,
+            pause: f64::INFINITY,
+            uncut_delta: None,
             first_time: true,
             breakpoints,
             sources,
@@ -263,14 +269,20 @@ impl<'c> Transient<'c> {
 
     /// Advance to `until` exactly, and call `accept` with every accepted time point.
     pub fn run_until(&mut self, until: f64, mut accept: impl FnMut(f64, &[f64])) -> Result<(), SimError> {
-        self.breakpoints.set(until, self.time);
+        self.pause = until;
+        let mut result = Ok(());
         while until - self.time > self.min_break {
-            if self.advance()?.is_none() {
-                break;
+            match self.advance() {
+                Ok(Some(_)) => accept(self.time(), self.values()),
+                Ok(None) => break,
+                Err(e) => {
+                    result = Err(e);
+                    break;
+                }
             }
-            accept(self.time(), self.values());
         }
-        Ok(())
+        self.pause = f64::INFINITY;
+        result
     }
 
     /// Advance by one accepted step. None at the final time.
@@ -330,6 +342,14 @@ impl<'c> Transient<'c> {
             }
             self.save_delta = self.delta;
             self.delta = next - self.time;
+        }
+
+        // End at the pause. It is no corner of a waveform: the order stays, and the
+        // next step is as long as this one would have been.
+        self.uncut_delta = None;
+        if self.time + self.delta > self.pause - self.min_break {
+            self.uncut_delta = Some(self.delta);
+            self.delta = self.pause - self.time;
         }
 
         // Don't overshoot final time
@@ -416,13 +436,18 @@ impl<'c> Transient<'c> {
                             new_delta = newdelta2;
                         }
 
-                        self.delta = new_delta;
+                        // Only the truncation error may keep the step shorter than before the pause.
+                        self.delta = match self.uncut_delta {
+                            Some(uncut) if new_delta >= 2.0 * self.delta => new_delta.max(uncut),
+                            _ => new_delta,
+                        };
                         let trace = self.accepted <= self.config.trace.step;
                         return Ok(Some(self.accept(old_delta, order_used, trace)));
                     }
                     // REJECT (dctran.c:999-1013)
                     self.time -= self.delta;
                     self.rejected += 1;
+                    self.uncut_delta = None;
                     self.delta = new_delta;
                 }
                 Err(e) if !e.is_convergence_failure() => return Err(e),
@@ -430,6 +455,7 @@ impl<'c> Transient<'c> {
                     // Non-convergence: reject (dctran.c:850-867)
                     self.time -= self.delta;
                     self.rejected += 1;
+                    self.uncut_delta = None;
                     self.delta /= 8.0;
                     self.order = 1;
                 }
