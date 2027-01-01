@@ -11,6 +11,7 @@ pub mod config;
 pub mod constants;
 pub mod device;
 pub mod error;
+pub mod expression;
 pub mod integration;
 pub mod libm_wrap;
 pub mod mna;
