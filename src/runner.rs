@@ -13,7 +13,7 @@ use crate::config::SimConfig;
 use crate::parser::{parse_netlist, resolve_coupled_inductors, Analysis, ParseResult};
 
 /// Apply parsed .OPTIONS to SimConfig.
-fn apply_options(config: &mut SimConfig, parsed: &ParseResult) {
+pub fn apply_options(config: &mut SimConfig, parsed: &ParseResult) {
     if let Some(temp_c) = parsed.temp {
         config.temp = temp_c + 273.15;
     }

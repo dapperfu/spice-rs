@@ -7,13 +7,15 @@ use spice_rs::SimConfig;
 use spice_rs::analysis::{ac::ac_analysis, dc::dc_sweep, transient::transient};
 use spice_rs::node::NodeType;
 use spice_rs::parser::{Analysis, parse_netlist, resolve_coupled_inductors};
+use spice_rs::runner::apply_options;
 
 use crate::Run;
 use crate::waveform::Waveforms;
 
 pub fn run(deck: &str) -> Result<Run, String> {
     let mut parsed = parse_netlist(deck)?;
-    let config = SimConfig::default();
+    let mut config = SimConfig::default();
+    apply_options(&mut config, &parsed);
     parsed.circuit.setup();
     resolve_coupled_inductors(&mut parsed.circuit, &parsed.k_specs)?;
     parsed.circuit.temperature(&config);

@@ -9,12 +9,12 @@ any simulation result.
 - [x] Save this plan to `plans/`
 - [x] Generate the benchmark circuits under `benchmarks/circuits/`
 - [x] Add the `benchmarks` runner: timing, step counts, waveform agreement
-- [ ] Record the baseline against ngspice (Sparse 1.3 and KLU)
+- [x] Record the baseline against ngspice (Sparse 1.3 and KLU)
 - [x] Profile spice-rs on the suite
 - [x] Remove the measured hot spots
 - [x] Measure SIMD and compiler-level acceleration; keep only what pays
-- [ ] Verify: eval suite, unit tests, waveforms bit-identical to the baseline
-- [ ] Write up the results in `benchmarks/README.md`
+- [x] Verify: eval suite, unit tests, waveforms bit-identical to the baseline
+- [x] Write up the results in `benchmarks/README.md`
 
 ## Rules for the work
 
