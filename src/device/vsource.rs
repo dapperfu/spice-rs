@@ -210,6 +210,12 @@ impl VoltageSource {
         self.waveform.dc_value()
     }
 
+    /// Replace the waveform. Its breakpoints are found at the next accepted step.
+    pub fn set_waveform(&mut self, waveform: Waveform) {
+        self.waveform = waveform;
+        self.break_time = -1.0;
+    }
+
     /// Set the DC value — for DC sweep, replaces the waveform DC value.
     /// Matches ngspice: `here->VSRCdcValue = value` in dctrcurv.c.
     pub fn set_dc_value(&mut self, value: f64) {
