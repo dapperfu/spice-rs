@@ -129,6 +129,29 @@ impl Default for Bsim4SizeDepParam {
     }
 }
 
+/// Purpose: Mark a junction parameter that takes its value from another one when the card omits it.
+/// Rationale: Zero is a legal value, for example CJSWGS=0, so it cannot mean "not given".
+const INHERIT: f64 = f64::NAN;
+
+fn inherit(value: &mut f64, from: f64) {
+    if value.is_nan() {
+        *value = from;
+    }
+}
+
+/// One part of a junction: bottom, isolation sidewall or gate sidewall.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct JunctionPart {
+    /// Zero-bias capacitance per unit area or length, at temperature.
+    unit_cap: f64,
+    /// Built-in potential at temperature.
+    potential: f64,
+    grading: f64,
+}
+
+/// Bottom, isolation sidewall and gate sidewall of a source or drain junction.
+pub type JunctionCap = [JunctionPart; 3];
+
 /// BSIM4 model parameters — parsed from .MODEL card.
 ///
 /// Uses a flat struct for the ~200 core parameters and a HashMap for L/W/P binning.
@@ -141,6 +164,11 @@ pub struct Bsim4Model {
     pub rds_mod: i32, pub rbody_mod: i32, pub rgate_mod: i32,
     pub per_mod: i32, pub geo_mod: i32,
     pub mtrl_mod: i32, pub temp_mod: i32, pub bin_unit: i32,
+    pub cv_charge_mod: i32, pub ac_nqs_mod: i32,
+    /// VERSION 4.0 to 4.5, which ngspice sends to its separate bsim4v5 device.
+    pub version_45: bool,
+    /// Channel charge partition: 0 is 40/60, 0.5 is 50/50, 1 is 0/100, negative disables the charge.
+    pub xpart: f64,
     pub igc_mod: i32, pub igb_mod: i32, pub gidl_mod: i32,
     // Core parameters
     pub toxe: f64, pub toxp: f64, pub toxm: f64, pub dtox: f64, pub epsrox: f64,
@@ -215,6 +243,9 @@ pub struct Bsim4Model {
     pub djct_sat_cur_density: f64, pub dbulk_jct_potential: f64, pub dbulk_jct_bot_grading_coeff: f64,
     pub dsidewall_jct_potential: f64, pub dgate_sidewall_jct_potential: f64,
     pub dunit_area_jct_cap: f64, pub dunit_length_sidewall_jct_cap: f64,
+    pub dunit_length_gate_sidewall_jct_cap: f64,
+    pub dbulk_jct_side_grading_coeff: f64,
+    pub sbulk_jct_gate_side_grading_coeff: f64, pub dbulk_jct_gate_side_grading_coeff: f64,
     pub djct_emission_coeff: f64, pub djct_temp_exponent: f64,
     // Binning scalars
     pub lint: f64, pub ll: f64, pub llc: f64, pub lln: f64,
@@ -238,15 +269,15 @@ pub struct Bsim4Model {
     pub eg0: f64, pub vtm: f64, pub vtm0: f64, pub factor1: f64, pub vcrit: f64,
     pub sjct_temp_sat_cur_density: f64,
     pub djct_temp_sat_cur_density: f64,
-    pub phi_bs: f64, pub phi_bd: f64,
-    pub sunit_area_temp_jct_cap: f64, pub dunit_area_temp_jct_cap: f64,
+    /// Source and drain junction capacitance at temperature, set by temperature().
+    pub source_junction: JunctionCap, pub drain_junction: JunctionCap,
     // Given flags
     pub toxe_given: bool, pub toxp_given: bool, pub toxm_given: bool,
     pub k1_given: bool, pub k2_given: bool,
     pub ndep_given: bool, pub nsub_given: bool,
     pub vbx_given: bool, pub vfb_given: bool, pub vth0_given: bool,
     pub gamma1_given: bool, pub gamma2_given: bool,
-    pub dlc_given: bool, pub cf_given: bool,
+    pub dlc_given: bool, pub dwc_given: bool, pub dwj_given: bool, pub cf_given: bool,
     pub cgdo_given: bool, pub cgso_given: bool, pub cgbo_given: bool,
     pub ua_given: bool, pub uc_given: bool, pub uc1_given: bool,
     pub dsub_given: bool, pub vtl_given: bool,
@@ -369,6 +400,16 @@ impl Default for Bsim4Model {
         m.sbulk_jct_side_grading_coeff = 0.33;
         m.sunit_area_jct_cap = 5.0e-4;
         m.sunit_length_sidewall_jct_cap = 5.0e-10;
+        for inherited in [
+            &mut m.dunit_area_jct_cap, &mut m.dunit_length_sidewall_jct_cap,
+            &mut m.sunit_length_gate_sidewall_jct_cap, &mut m.dunit_length_gate_sidewall_jct_cap,
+            &mut m.dbulk_jct_bot_grading_coeff, &mut m.dbulk_jct_side_grading_coeff,
+            &mut m.sbulk_jct_gate_side_grading_coeff, &mut m.dbulk_jct_gate_side_grading_coeff,
+            &mut m.sgate_sidewall_jct_potential, &mut m.dgate_sidewall_jct_potential,
+            &mut m.ud,
+        ] {
+            *inherited = INHERIT;
+        }
         m
     }
 }
@@ -427,9 +468,19 @@ impl Bsim4Model {
         if self.djct_temp_exponent == 0.0 { self.djct_temp_exponent = self.sjct_temp_exponent; }
         if self.dbulk_jct_potential == 0.0 { self.dbulk_jct_potential = self.sbulk_jct_potential; }
         if self.dsidewall_jct_potential == 0.0 { self.dsidewall_jct_potential = self.ssidewall_jct_potential; }
-        if self.dgate_sidewall_jct_potential == 0.0 { self.dgate_sidewall_jct_potential = self.sgate_sidewall_jct_potential; }
-        if self.dunit_area_jct_cap == 0.0 { self.dunit_area_jct_cap = self.sunit_area_jct_cap; }
-        if self.dunit_length_sidewall_jct_cap == 0.0 { self.dunit_length_sidewall_jct_cap = self.sunit_length_sidewall_jct_cap; }
+        inherit(&mut self.sgate_sidewall_jct_potential, self.ssidewall_jct_potential);
+        inherit(&mut self.dgate_sidewall_jct_potential, self.sgate_sidewall_jct_potential);
+        inherit(&mut self.dunit_area_jct_cap, self.sunit_area_jct_cap);
+        inherit(&mut self.dunit_length_sidewall_jct_cap, self.sunit_length_sidewall_jct_cap);
+        inherit(&mut self.sunit_length_gate_sidewall_jct_cap, self.sunit_length_sidewall_jct_cap);
+        inherit(&mut self.dunit_length_gate_sidewall_jct_cap, self.sunit_length_gate_sidewall_jct_cap);
+        inherit(&mut self.dbulk_jct_bot_grading_coeff, self.sbulk_jct_bot_grading_coeff);
+        inherit(&mut self.dbulk_jct_side_grading_coeff, self.sbulk_jct_side_grading_coeff);
+        inherit(&mut self.sbulk_jct_gate_side_grading_coeff, self.sbulk_jct_side_grading_coeff);
+        inherit(&mut self.dbulk_jct_gate_side_grading_coeff, self.sbulk_jct_gate_side_grading_coeff);
+        if !self.dlc_given { self.dlc = self.lint; }
+        if !self.dwc_given { self.dwc = self.wint; }
+        if !self.dwj_given { self.dwj = self.dwc; }
         if self.ketac == 0.0 { self.ketac = self.keta; }
         if !self.dsub_given { self.dsub = self.drout; }
         if !self.toxp_given { self.toxp = self.toxe; }
@@ -504,6 +555,7 @@ pub struct Bsim4 {
     csub: f64,
     source_conductance: f64, drain_conductance: f64,
     cgso: f64, cgdo: f64,
+    source_diffusion: Diffusion, drain_diffusion: Diffusion,
     vth0: f64, vfb: f64, vfbzb: f64,
     vtfbphi1: f64, vtfbphi2: f64,
     k2: f64, vbsc: f64, k2ox: f64, eta0: f64,
@@ -518,12 +570,9 @@ pub struct Bsim4 {
     pub delta_old1: f64,
     // Temperature from last temperature() call
     pub temp: f64,
-    // Charge model caps (zeroed for DC)
-    cggb: f64, cgdb: f64, cgsb: f64, cgbb: f64,
-    cbgb: f64, cbdb: f64, cbsb: f64, cbbb: f64,
-    cdgb: f64, cddb: f64, cdsb: f64, cdbb: f64,
+    // Capacitances for ac_load, set by the MODEINITSMSIG load
+    channel: ChannelCaps,
     capbd: f64, capbs: f64,
-    qgate: f64, qbulk: f64, qdrn: f64,
     // GIDL/GISL currents
     igidl: f64, ggidld: f64, ggidlg: f64, ggidlb: f64,
     igisl: f64, ggisls: f64, ggislg: f64, ggislb: f64,
@@ -551,6 +600,7 @@ impl Bsim4 {
             csub: 0.0,
             source_conductance: 0.0, drain_conductance: 0.0,
             cgso: 0.0, cgdo: 0.0,
+            source_diffusion: Diffusion::default(), drain_diffusion: Diffusion::default(),
             vth0: 0.0, vfb: 0.0, vfbzb: 0.0,
             vtfbphi1: 0.0, vtfbphi2: 0.0,
             k2: 0.0, vbsc: 0.0, k2ox: 0.0, eta0: 0.0,
@@ -562,11 +612,8 @@ impl Bsim4 {
             off: false,
             delta: 0.0, delta_old1: 1.0,
             temp: 300.15,
-            cggb: 0.0, cgdb: 0.0, cgsb: 0.0, cgbb: 0.0,
-            cbgb: 0.0, cbdb: 0.0, cbsb: 0.0, cbbb: 0.0,
-            cdgb: 0.0, cddb: 0.0, cdsb: 0.0, cdbb: 0.0,
+            channel: ChannelCaps::default(),
             capbd: 0.0, capbs: 0.0,
-            qgate: 0.0, qbulk: 0.0, qdrn: 0.0,
             igidl: 0.0, ggidld: 0.0, ggidlg: 0.0, ggidlb: 0.0,
             igisl: 0.0, ggisls: 0.0, ggislg: 0.0, ggislb: 0.0,
             gbbs: 0.0, gbgs: 0.0, gbds: 0.0,
@@ -631,6 +678,10 @@ impl Device for Bsim4 {
         bsim4_load(self, mna, states, mode, src_fact, gmin, noncon)
     }
 
+    fn ac_load(&mut self, mna: &mut MnaSystem, _states: &StateVectors, omega: f64) -> Result<(), SimError> {
+        bsim4_ac_load(self, mna, omega)
+    }
+
     fn conductances(&self) -> Vec<(&str, f64)> {
         vec![("gm", self.gm), ("gds", self.gds), ("gmbs", self.gmbs)]
     }
@@ -685,8 +736,27 @@ fn bsim4_temperature(dev: &mut Bsim4, temp: f64, tnom_arg: f64) {
     // Junction temperature scaling (simplified for now — test circuits don't exercise junctions)
     model.sjct_temp_sat_cur_density = model.sjct_sat_cur_density;
     model.djct_temp_sat_cur_density = model.djct_sat_cur_density;
-    model.phi_bs = (model.sbulk_jct_potential - model.tpb * del_temp).max(0.01);
-    model.phi_bd = (model.dbulk_jct_potential - model.tpb * del_temp).max(0.01);
+    let part = |cap: f64, cap_tc: f64, potential: f64, potential_tc: f64, grading: f64| JunctionPart {
+        unit_cap: cap.max(0.0) * (1.0 + cap_tc * del_temp).max(0.0),
+        potential: (potential - potential_tc * del_temp).max(0.01),
+        grading,
+    };
+    model.source_junction = [
+        part(model.sunit_area_jct_cap, model.tcj,
+            model.sbulk_jct_potential, model.tpb, model.sbulk_jct_bot_grading_coeff),
+        part(model.sunit_length_sidewall_jct_cap, model.tcjsw,
+            model.ssidewall_jct_potential, model.tpbsw, model.sbulk_jct_side_grading_coeff),
+        part(model.sunit_length_gate_sidewall_jct_cap, model.tcjswg,
+            model.sgate_sidewall_jct_potential, model.tpbswg, model.sbulk_jct_gate_side_grading_coeff),
+    ];
+    model.drain_junction = [
+        part(model.dunit_area_jct_cap, model.tcj,
+            model.dbulk_jct_potential, model.tpb, model.dbulk_jct_bot_grading_coeff),
+        part(model.dunit_length_sidewall_jct_cap, model.tcjsw,
+            model.dsidewall_jct_potential, model.tpbsw, model.dbulk_jct_side_grading_coeff),
+        part(model.dunit_length_gate_sidewall_jct_cap, model.tcjswg,
+            model.dgate_sidewall_jct_potential, model.tpbswg, model.dbulk_jct_gate_side_grading_coeff),
+    ];
 
     // Size-dependent parameter binning (base only — no L/W/P terms in test circuits)
     let p = &mut dev.param;
@@ -721,7 +791,11 @@ fn bsim4_temperature(dev: &mut Bsim4, temp: f64, tnom_arg: f64) {
     p.dvt0w = model.dvt0w; p.dvt1w = model.dvt1w; p.dvt2w = model.dvt2w;
     p.drout = model.drout; p.dsub = model.dsub; p.vth0 = model.vth0;
     p.ua = model.ua; p.ua1 = model.ua1; p.ub = model.ub; p.ub1 = model.ub1;
-    p.uc = model.uc; p.uc1 = model.uc1; p.ud = model.ud; p.ud1 = model.ud1;
+    p.uc = model.uc; p.uc1 = model.uc1;
+    // ngspice defaults UD to 1e14 in bsim4v5 and to 0 from 4.6 on.
+    p.ud = model.ud;
+    inherit(&mut p.ud, if model.version_45 { 1.0e14 } else { 0.0 });
+    p.ud1 = model.ud1;
     p.up = model.up; p.lp = model.lp; p.u0 = model.u0;
     p.eu = model.eu; p.ucs = model.ucs; p.ucste = model.ucste; p.ute = model.ute;
     p.voff = model.voff; p.tvoff = model.tvoff;
@@ -945,6 +1019,9 @@ fn bsim4_temperature(dev: &mut Bsim4, temp: f64, tnom_arg: f64) {
         / (model.ngcon * dev.nf * (lnew - model.xgl));
     if dev.grgeltd > 0.0 { dev.grgeltd = 1.0 / dev.grgeltd; }
     else { dev.grgeltd = 1.0e3; }
+    (dev.source_diffusion, dev.drain_diffusion) = diffusion_geometry(
+        dev.nf, model.geo_mod, p.weff_cj,
+        model.dmcg - model.dmcgt, model.dmci, model.dmdg - model.dmcgt);
     dev.toxp = model.toxp;
     dev.coxp = model.coxp;
     if model.sheet_resistance > 0.0 {
@@ -1022,12 +1099,6 @@ fn bsim4_load(
     let p = &dev.param;
     let base = dev.state_offset;
     let tp = m.mos_type as f64;
-
-    // ChargeComputationNeeded: for DC OP, this is false
-    let charge_computation_needed =
-        mode.is(MODEDCTRANCURVE) || mode.is(MODEAC) || mode.is(MODETRAN)
-        || mode.is(MODEINITSMSIG)
-        || (mode.is(MODETRANOP) && mode.is(MODEUIC));
 
     let mut check: bool = true;
 
@@ -1549,7 +1620,52 @@ fn bsim4_load(
     let mut d_denomi_d_vb: f64;
     let t5_mob: f64;
 
-    if m.mob_mod == 0 {
+    /*
+     * Purpose: Mobility degradation for BSIM4 4.0 to 4.5.
+     * Rationale: These versions divide UD by the squared effective field, and
+     *   4.6 and later smooth the same term with sqrt(Vth^2 + 1e-4).
+     * Assumptions: mobMod is 0, 1 or 2, the only values 4.5 accepts.
+     * Constraints: mobMod 2 divides by toxe twice, as ngspice does.
+     * Reference: b4v5ld.c, "Mobility calculation".
+     */
+    if m.version_45 {
+        let t6;
+        let t7;
+        if m.mob_mod == 0 || m.mob_mod == 1 {
+            t0 = vgsteff + vth + vth;
+            t3 = t0 / toxe;
+            t6 = p.ud / t3 / t3 * vth * vth;
+            t7 = -2.0 * t6 / t0;
+            let d_denomi_d_vbseff;
+            if m.mob_mod == 0 {
+                t2 = p.ua + p.uc * vbseff;
+                t5 = t3 * (t2 + p.ub * t3) + t6;
+                d_denomi_d_vg = (t2 + 2.0 * p.ub * t3) / toxe + t7;
+                d_denomi_d_vbseff = p.uc * t3;
+            } else {
+                t2 = 1.0 + p.uc * vbseff;
+                t4 = t3 * (p.ua + p.ub * t3);
+                t5 = t4 * t2 + t6;
+                d_denomi_d_vg = (p.ua + 2.0 * p.ub * t3) * t2 / toxe + t7;
+                d_denomi_d_vbseff = p.uc * t4;
+            }
+            d_denomi_d_vd = d_denomi_d_vg * 2.0 * d_vth_d_vd;
+            d_denomi_d_vb = d_denomi_d_vg * 2.0 * d_vth_d_vb + d_denomi_d_vbseff;
+        } else {
+            t0 = (vgsteff + dev.vtfbphi1) / toxe;
+            t1 = (p.eu * t0.ln()).exp();
+            let d_t1_d_vg_m = t1 * p.eu / t0 / toxe;
+            t2 = p.ua + p.uc * vbseff;
+            t3 = t0 / toxe;
+            t6 = p.ud / t3 / t3 * vth * vth;
+            t5 = t1 * t2 + t6;
+            t7 = -2.0 * t6 / t0;
+            d_denomi_d_vg = t2 * d_t1_d_vg_m + t7;
+            d_denomi_d_vd = 0.0;
+            d_denomi_d_vb = t1 * p.uc;
+        }
+        t5_mob = t5;
+    } else if m.mob_mod == 0 {
         t0 = vgsteff + vth + vth - t14;
         t2 = p.ua + p.uc * vbseff;
         t3 = t0 / toxe;
@@ -2047,20 +2163,30 @@ fn bsim4_load(
     if tmp <= 0.0 || p.beta0 <= 0.0 {
         isub = 0.0; gbg = 0.0; gbd_sub = 0.0; gbb = 0.0;
     } else {
+        let d_t1_d_vg;
         t2 = tmp / leff;
         if diff_vds > p.beta0 / EXP_THRESHOLD {
             t0 = -p.beta0 / diff_vds;
             t1 = t2 * diff_vds * t0.exp();
             t3 = t1 / diff_vds * (t0 - 1.0);
+            d_t1_d_vg = t3 * d_vdseff_d_vg;
+            d_t1_d_vd = t3 * (d_vdseff_d_vd - 1.0);
             d_t1_d_vb = t3 * d_vdseff_d_vb;
         } else {
             t3 = t2 * MIN_EXP;
             t1 = t3 * diff_vds;
+            d_t1_d_vg = -t3 * d_vdseff_d_vg;
+            d_t1_d_vd = t3 * (1.0 - d_vdseff_d_vd);
             d_t1_d_vb = -t3 * d_vdseff_d_vb;
         }
         t4 = idsa * vdseff;
         isub = t1 * t4;
-        gbg = 0.0; gbd_sub = 0.0; gbb = 0.0;
+        let gbg_eff = t1 * (d_idsa_d_vg * vdseff + idsa * d_vdseff_d_vg) + t4 * d_t1_d_vg;
+        gbd_sub = t1 * (d_idsa_d_vd * vdseff + idsa * d_vdseff_d_vd) + t4 * d_t1_d_vd
+            + gbg_eff * d_vgsteff_d_vd;
+        gbb = (t1 * (d_idsa_d_vb * vdseff + idsa * d_vdseff_d_vb) + t4 * d_t1_d_vb
+            + gbg_eff * d_vgsteff_d_vb) * d_vbseff_d_vb;
+        gbg = gbg_eff * d_vgsteff_d_vg;
     }
     dev.csub = isub;
     dev.gbbs = gbb;
@@ -2177,6 +2303,28 @@ fn bsim4_load(
     }
 
     dev.cd = cdrain;
+
+    /*
+     * Purpose: Evaluate the capacitances that ac_load stamps.
+     * Constraints: Only the small-signal load needs them. Transient does not integrate BSIM4 charge yet.
+     */
+    if mode.is(MODEINITSMSIG) {
+        dev.channel = channel_caps(m, p, &ChannelBias {
+            vds: big_vds,
+            vgs_eff: big_vgs_eff, dvgs_eff_dvg: d_vgs_eff_d_vg,
+            vbseff, dvbseff_dvb: d_vbseff_d_vb,
+            vgst, dvth_dvd: d_vth_d_vd, dvth_dvb: d_vth_d_vb,
+            n, dn_dvd: dn_d_vd, dn_dvb: dn_d_vb,
+            abulk0, dabulk0_dvb: d_abulk0_d_vb_save,
+            nf: dev.nf, vfbzb: dev.vfbzb, vtfbphi2: dev.vtfbphi2,
+            toxp: dev.toxp, coxp: dev.coxp,
+        });
+        dev.cgdo = dev.nf * overlap_cap(p.cgdo, p.weff_cv * p.cgdl, p.ckappad, vgd);
+        dev.cgso = dev.nf * overlap_cap(p.cgso, p.weff_cv * p.cgsl, p.ckappas, vgs);
+        let gate_edge = p.weff_cj * dev.nf;
+        dev.capbs = junction_cap(&m.source_junction, &dev.source_diffusion, gate_edge, vbs_jct);
+        dev.capbd = junction_cap(&m.drain_junction, &dev.drain_diffusion, gate_edge, vbd_jct);
+    }
 
     // --- Save state variables ---
     states.set(0, base + ST_VBS, vbs);
@@ -2408,5 +2556,440 @@ fn bsim4_load(
     mna.stamp(bp, sp, -(mult_i * ggisls));
     mna.stamp(bp, bp, -(mult_i * ggislb));
 
+    Ok(())
+}
+
+/// Area and isolation-edge perimeter of a source or drain diffusion.
+#[derive(Debug, Clone, Copy, Default)]
+struct Diffusion {
+    area: f64,
+    perimeter: f64,
+}
+
+/// Purpose: Find the source and drain diffusion sizes from GEOMOD and the layout rules.
+/// Rationale: The perimeter is the channel width even when every DMC* rule is zero, so the junction capacitance is never zero by default.
+/// Assumptions: AD, AS, PD and PS are not given, because the parser does not read them for BSIM4. MIN is 0.
+/// Reference: ngspice/src/spicelib/devices/bsim4/b4geo.c, BSIM4PAeffGeo and BSIM4NumFingerDiff
+fn diffusion_geometry(nf: f64, geo_mod: i32, w: f64, dmcg: f64, dmci: f64, dmdg: f64) -> (Diffusion, Diffusion) {
+    let isolated = (2.0 * (dmcg + dmci) + w, (dmcg + dmci) * w);
+    let shared = (2.0 * dmcg, dmcg * w);
+    let merged = (2.0 * dmdg, dmdg * w);
+    let total = |end: (f64, f64), ends: f64, inner: f64| Diffusion {
+        area: (ends * end.1 + inner * shared.1).max(0.0),
+        perimeter: (ends * end.0 + inner * shared.0).max(0.0),
+    };
+    match geo_mod {
+        9 => return (total(isolated, 1.0, nf - 1.0), total(shared, 0.0, nf)),
+        10 => return (total(shared, 0.0, nf), total(isolated, 1.0, nf - 1.0)),
+        _ => {}
+    }
+    let (source_end, drain_end) = match geo_mod {
+        1 => (isolated, shared),
+        2 => (shared, isolated),
+        3 => (shared, shared),
+        4 => (isolated, merged),
+        5 => (shared, merged),
+        6 => (merged, isolated),
+        7 => (merged, shared),
+        8 => (merged, merged),
+        _ => (isolated, isolated),
+    };
+    if nf as i64 % 2 != 0 {
+        let inner = (nf - 1.0).max(0.0);
+        (total(source_end, 1.0, inner), total(drain_end, 1.0, inner))
+    } else {
+        (total(source_end, 2.0, (nf - 2.0).max(0.0)), total(drain_end, 0.0, nf))
+    }
+}
+
+/// Source or drain junction capacitance at junction voltage `v`.
+/// Port of the junction C-V section of b4ld.c.
+fn junction_cap(junction: &JunctionCap, diffusion: &Diffusion, gate_edge: f64, v: f64) -> f64 {
+    let sizes = [diffusion.area, diffusion.perimeter, gate_edge];
+    junction.iter().zip(sizes).map(|(part, size)| {
+        let zero_bias = part.unit_cap * size;
+        let x = v / part.potential;
+        if v < 0.0 {
+            zero_bias * (-part.grading * (1.0 - x).ln()).exp()
+        } else {
+            zero_bias * (1.0 + part.grading * x)
+        }
+    }).sum()
+}
+
+/// Gate overlap capacitance per finger for capMod 1 and 2. `bias_cap` is the bias-dependent part.
+fn overlap_cap(fixed: f64, bias_cap: f64, ckappa: f64, v: f64) -> f64 {
+    let t0 = v + DELTA_1;
+    let t1 = (t0 * t0 + 4.0 * DELTA_1).sqrt();
+    let t2 = 0.5 * (t0 - t1);
+    let t4 = (1.0 - 4.0 * t2 / ckappa).sqrt();
+    fixed + bias_cap - bias_cap * (1.0 - 1.0 / t4) * (0.5 - 0.5 * t0 / t1)
+}
+
+/// Channel charge derivatives, d(charge)/d(voltage to bulk): `cgdb` is dQg/dVd.
+/// Drain and source are exchanged in reverse mode.
+#[derive(Debug, Clone, Copy, Default)]
+struct ChannelCaps {
+    cggb: f64, cgdb: f64, cgsb: f64,
+    cdgb: f64, cddb: f64, cdsb: f64,
+    cbgb: f64, cbdb: f64, cbsb: f64,
+}
+
+/// What the charge model needs from the DC part of the load. Voltages are mode-exchanged.
+struct ChannelBias {
+    vds: f64,
+    vgs_eff: f64, dvgs_eff_dvg: f64,
+    vbseff: f64, dvbseff_dvb: f64,
+    vgst: f64, dvth_dvd: f64, dvth_dvb: f64,
+    n: f64, dn_dvd: f64, dn_dvb: f64,
+    abulk0: f64, dabulk0_dvb: f64,
+    nf: f64, vfbzb: f64, vtfbphi2: f64,
+    toxp: f64, coxp: f64,
+}
+
+/// Purpose: Compute the channel capacitances of the charge-thickness model (capMod 2, cvchargeMod 0).
+/// Rationale: Variable names follow b4ld.c so the two can be read side by side.
+/// Assumptions: KETAC equals KETA, so Abulk0_Q is Abulk0. mtrlMod is 0. VbseffCV equals Vbseff, because phi - Phis is Vbseff.
+/// Constraints: Only capacitances are returned. Transient also needs qgate, qbulk and qdrn.
+/// Reference: ngspice/src/spicelib/devices/bsim4/b4ld.c, VgsteffCV and CTM sections
+fn channel_caps(m: &Bsim4Model, p: &Bsim4SizeDepParam, b: &ChannelBias) -> ChannelCaps {
+    if m.xpart < 0.0 {
+        return ChannelCaps::default();
+    }
+    let vtm = m.vtm;
+    let dvgs_eff_dvg = b.dvgs_eff_dvg;
+    let cox_wl = m.coxe * p.weff_cv * p.leff_cv * b.nf;
+
+    // VgsteffCV
+    let noff = b.n * p.noff;
+    let dnoff_dvd = p.noff * b.dn_dvd;
+    let dnoff_dvb = p.noff * b.dn_dvb;
+    let t0 = vtm * noff;
+    let vgst_cv = b.vgst - p.voffcv;
+    let vgst_nvt = vgst_cv / t0;
+    let (vgsteff, dvgsteff_dvg, dvgsteff_dvd, dvgsteff_dvb);
+    if vgst_nvt > EXP_THRESHOLD {
+        vgsteff = vgst_cv;
+        dvgsteff_dvg = dvgs_eff_dvg;
+        dvgsteff_dvd = -b.dvth_dvd;
+        dvgsteff_dvb = -b.dvth_dvb;
+    } else if vgst_nvt < -EXP_THRESHOLD {
+        vgsteff = t0 * (1.0 + MIN_EXP).ln();
+        dvgsteff_dvg = 0.0;
+        dvgsteff_dvd = vgsteff / noff * dnoff_dvd;
+        dvgsteff_dvb = vgsteff / noff * dnoff_dvb;
+    } else {
+        let exp_vgst = vgst_nvt.exp();
+        vgsteff = t0 * (1.0 + exp_vgst).ln();
+        let slope = exp_vgst / (1.0 + exp_vgst);
+        dvgsteff_dvd = -slope * (b.dvth_dvd + vgst_cv / noff * dnoff_dvd) + vgsteff / noff * dnoff_dvd;
+        dvgsteff_dvb = -slope * (b.dvth_dvb + vgst_cv / noff * dnoff_dvb) + vgsteff / noff * dnoff_dvb;
+        dvgsteff_dvg = slope * dvgs_eff_dvg;
+    }
+
+    // Accumulation charge Qac0
+    let v3 = b.vfbzb - b.vgs_eff + b.vbseff - DELTA_3;
+    let t0 = (v3 * v3 + 4.0 * DELTA_3 * b.vfbzb.abs()).sqrt();
+    let t1 = 0.5 * (1.0 + v3 / t0);
+    let vfbeff = b.vfbzb - 0.5 * (v3 + t0);
+    let dvfbeff_dvg = t1 * dvgs_eff_dvg;
+    let dvfbeff_dvb = -t1;
+
+    let cox = b.coxp;
+    let tox = 1.0e8 * b.toxp;
+    let tmp = (b.vgs_eff - b.vbseff - b.vfbzb) / tox * p.acde;
+    let (mut tcen, mut dtcen_dvg, mut dtcen_dvb);
+    if tmp <= -EXP_THRESHOLD {
+        (tcen, dtcen_dvg, dtcen_dvb) = (p.ldeb * MIN_EXP, 0.0, 0.0);
+    } else if tmp >= EXP_THRESHOLD {
+        (tcen, dtcen_dvg, dtcen_dvb) = (p.ldeb * MAX_EXP, 0.0, 0.0);
+    } else {
+        tcen = p.ldeb * tmp.exp();
+        dtcen_dvg = p.acde * tcen * dvgs_eff_dvg / tox;
+        dtcen_dvb = -p.acde * tcen / tox;
+    }
+    let link = 1.0e-3 * b.toxp;
+    let v3 = p.ldeb - tcen - link;
+    let v4 = (v3 * v3 + 4.0 * link * p.ldeb).sqrt();
+    tcen = p.ldeb - 0.5 * (v3 + v4);
+    let t1 = 0.5 * (1.0 + v3 / v4);
+    dtcen_dvg *= t1;
+    dtcen_dvb *= t1;
+
+    let ccen = EPSSI / tcen;
+    let t2 = cox / (cox + ccen);
+    let coxeff = t2 * ccen;
+    let dcoxeff_dtcen = -t2 * t2 * ccen / tcen;
+    let dcoxeff_dvg = dcoxeff_dtcen * dtcen_dvg;
+    let dcoxeff_dvb = dcoxeff_dtcen * dtcen_dvb;
+    let cox_wl_cen = cox_wl * coxeff / m.coxe;
+
+    let qov_cox = cox_wl_cen * (vfbeff - b.vfbzb) / coxeff;
+    let dqac0_dvg = cox_wl_cen * dvfbeff_dvg + qov_cox * dcoxeff_dvg;
+    let dqac0_dvb = cox_wl_cen * dvfbeff_dvb + qov_cox * dcoxeff_dvb;
+
+    // Depletion charge Qsub0
+    let t0 = 0.5 * p.k1ox;
+    let t3 = b.vgs_eff - vfbeff - b.vbseff - vgsteff;
+    let (t1, t2) = if p.k1ox == 0.0 {
+        (0.0, 0.0)
+    } else if t3 < 0.0 {
+        (t0 + t3 / p.k1ox, cox_wl_cen)
+    } else {
+        let t1 = (t0 * t0 + t3).sqrt();
+        (t1, cox_wl_cen * t0 / t1)
+    };
+    let qov_cox = cox_wl_cen * p.k1ox * (t1 - t0) / coxeff;
+    let dqsub0_dvg = t2 * (dvgs_eff_dvg - dvfbeff_dvg - dvgsteff_dvg) + qov_cox * dcoxeff_dvg;
+    let dqsub0_dvd = -t2 * dvgsteff_dvd;
+    let dqsub0_dvb = -t2 * (dvfbeff_dvb + 1.0 + dvgsteff_dvb) + qov_cox * dcoxeff_dvb;
+
+    // Gate-bias dependent delta Phis
+    let (denomi, t0) = if p.k1ox <= 0.0 {
+        (0.25 * p.moin * vtm, 0.5 * p.sqrt_phi)
+    } else {
+        (p.moin * vtm * p.k1ox * p.k1ox, p.k1ox * p.sqrt_phi)
+    };
+    let t1 = 2.0 * t0 + vgsteff;
+    let delta_phi = vtm * (1.0 + t1 * vgsteff / denomi).ln();
+    let ddelta_phi_dvg = 2.0 * vtm * (t1 - t0) / (denomi + t1 * vgsteff);
+    let t0 = vgsteff - delta_phi - 0.001;
+    let dt0_dvg = 1.0 - ddelta_phi_dvg;
+    let t1 = (t0 * t0 + vgsteff * 0.004).sqrt();
+    let vgdp = 0.5 * (t0 + t1);
+    let dvgdp_dvg = 0.5 * (dt0_dvg + (t0 * dt0_dvg + 0.002) / t1);
+
+    // Inversion charge thickness
+    let tox = tox + tox;
+    let t0 = (vgsteff + b.vtfbphi2) / tox;
+    let tmp = (m.bdos * 0.7 * t0.ln()).exp();
+    let t1 = 1.0 + tmp;
+    let tcen = m.ados * 1.9e-9 / t1;
+    let dtcen_dvgsteff = -tcen * (m.bdos * 0.7 * tmp / (t0 * tox)) / t1;
+    let ccen = EPSSI / tcen;
+    let t0 = cox / (cox + ccen);
+    let coxeff = t0 * ccen;
+    let dcoxeff_dvgsteff = -t0 * t0 * ccen / tcen * dtcen_dvgsteff;
+    let dcoxeff_dvg = dcoxeff_dvgsteff * dvgsteff_dvg;
+    let dcoxeff_dvd = dcoxeff_dvgsteff * dvgsteff_dvd;
+    let dcoxeff_dvb = dcoxeff_dvgsteff * dvgsteff_dvb;
+    let cox_wl_cen = cox_wl * coxeff / m.coxe;
+
+    // VdseffCV
+    let abulk_cv = b.abulk0 * p.abulk_cv_factor;
+    let dabulk_cv_dvb = p.abulk_cv_factor * b.dabulk0_dvb;
+    let vdsat_cv = vgdp / abulk_cv;
+    let t0 = vdsat_cv - b.vds - DELTA_4;
+    let dt0_dvg = dvgdp_dvg / abulk_cv;
+    let dt0_dvb = -vdsat_cv * dabulk_cv_dvb / abulk_cv;
+    let t1 = (t0 * t0 + 4.0 * DELTA_4 * vdsat_cv).sqrt();
+    let dt1_dt0 = (t0 + DELTA_4 + DELTA_4) / t1;
+    let dt1_dvd = -t0 / t1;
+    let dt1_dvb = dt1_dt0 * dt0_dvb;
+    let dt1_dvg = dt1_dt0 * dt0_dvg;
+    let (mut vdseff, mut dvdseff_dvg, dvdseff_dvd, mut dvdseff_dvb);
+    if t0 >= 0.0 {
+        vdseff = vdsat_cv - 0.5 * (t0 + t1);
+        dvdseff_dvg = 0.5 * (dt0_dvg - dt1_dvg);
+        dvdseff_dvd = 0.5 * (1.0 - dt1_dvd);
+        dvdseff_dvb = 0.5 * (dt0_dvb - dt1_dvb);
+    } else {
+        let t3 = (DELTA_4 + DELTA_4) / (t1 - t0);
+        let t4 = 1.0 - t3;
+        let t5 = vdsat_cv * t3 / (t1 - t0);
+        vdseff = vdsat_cv * t4;
+        dvdseff_dvg = dt0_dvg * t4 + t5 * (dt1_dvg - dt0_dvg);
+        dvdseff_dvd = t5 * (dt1_dvd + 1.0);
+        // b4v5ld.c has 1.0 where later versions have T4.
+        let t4 = if m.version_45 { 1.0 } else { t4 };
+        dvdseff_dvb = dt0_dvb * (t4 - t5) + t5 * dt1_dvb;
+    }
+    if b.vds == 0.0 {
+        (vdseff, dvdseff_dvg, dvdseff_dvb) = (0.0, 0.0, 0.0);
+    }
+
+    // Inversion charge on the gate
+    let t0 = abulk_cv * vdseff;
+    let t1 = vgdp;
+    let t2 = 12.0 * (t1 - 0.5 * t0 + 1.0e-20);
+    let t3 = t0 / t2;
+    let t4 = 1.0 - 12.0 * t3 * t3;
+    let t5 = abulk_cv * (6.0 * t0 * (4.0 * t1 - t0) / (t2 * t2) - 0.5);
+    let t6 = t5 * vdseff / abulk_cv;
+    let qgate = cox_wl_cen * (t1 - t0 * (0.5 - t3));
+    let qov_cox = qgate / coxeff;
+    let c = cox_wl_cen * (t4 * dvgdp_dvg + t5 * dvdseff_dvg);
+    let cgd1 = cox_wl_cen * t5 * dvdseff_dvd + c * dvgsteff_dvd + qov_cox * dcoxeff_dvd;
+    let cgb1 = cox_wl_cen * (t5 * dvdseff_dvb + t6 * dabulk_cv_dvb) + c * dvgsteff_dvb + qov_cox * dcoxeff_dvb;
+    let cgg1 = c * dvgsteff_dvg + qov_cox * dcoxeff_dvg;
+
+    // Bulk charge
+    let t7 = 1.0 - abulk_cv;
+    let t9 = 12.0 * t7 * t0 * t0 / (t2 * t2 * abulk_cv);
+    let t11 = -t7 * t5 / abulk_cv;
+    let t12 = -(t9 * t1 / abulk_cv + vdseff * (0.5 - t0 / t2));
+    let qbulk = cox_wl_cen * t7 * (0.5 * vdseff - t0 * vdseff / t2);
+    let qov_cox = qbulk / coxeff;
+    let c = cox_wl_cen * (t9 * dvgdp_dvg + t11 * dvdseff_dvg);
+    let cbd1 = cox_wl_cen * t11 * dvdseff_dvd + c * dvgsteff_dvd + qov_cox * dcoxeff_dvd;
+    let cbb1 = cox_wl_cen * (t11 * dvdseff_dvb + t12 * dabulk_cv_dvb) + c * dvgsteff_dvb + qov_cox * dcoxeff_dvb;
+    let cbg1 = c * dvgsteff_dvg + qov_cox * dcoxeff_dvg;
+
+    // Source charge, by partition
+    let (csg, csd, mut csb);
+    if m.xpart > 0.5 {
+        // 0/100
+        let qsrc = -cox_wl_cen * (t1 / 2.0 + t0 / 4.0 - 0.5 * t0 * t0 / t2);
+        let qov_cox = qsrc / coxeff;
+        let t3 = 4.0 * t2 * t2;
+        let t7 = -(0.25 - 12.0 * t0 * (4.0 * t1 - t0) / t3);
+        let t4 = -(0.5 + 24.0 * t0 * t0 / t3) * dvgdp_dvg;
+        let t5 = t7 * abulk_cv;
+        let t6 = t7 * vdseff;
+        let c = cox_wl_cen * (t4 + t5 * dvdseff_dvg);
+        csd = cox_wl_cen * t5 * dvdseff_dvd + c * dvgsteff_dvd + qov_cox * dcoxeff_dvd;
+        csb = cox_wl_cen * (t5 * dvdseff_dvb + t6 * dabulk_cv_dvb) + c * dvgsteff_dvb + qov_cox * dcoxeff_dvb;
+        csg = c * dvgsteff_dvg + qov_cox * dcoxeff_dvg;
+    } else if m.xpart < 0.5 {
+        // 40/60
+        let t2 = t2 / 12.0;
+        let t3 = 0.5 * cox_wl_cen / (t2 * t2);
+        let t4 = t1 * (2.0 * t0 * t0 / 3.0 + t1 * (t1 - 4.0 * t0 / 3.0)) - 2.0 * t0 * t0 * t0 / 15.0;
+        let qsrc = -t3 * t4;
+        let qov_cox = qsrc / coxeff;
+        let t8 = 4.0 / 3.0 * t1 * (t1 - t0) + 0.4 * t0 * t0;
+        let t5 = -2.0 * qsrc / t2 - t3 * (t1 * (3.0 * t1 - 8.0 * t0 / 3.0) + 2.0 * t0 * t0 / 3.0);
+        let t6 = abulk_cv * (qsrc / t2 + t3 * t8);
+        let t7 = t6 * vdseff / abulk_cv;
+        let c = t5 * dvgdp_dvg + t6 * dvdseff_dvg;
+        csd = c * dvgsteff_dvd + t6 * dvdseff_dvd + qov_cox * dcoxeff_dvd;
+        csb = c * dvgsteff_dvb + t6 * dvdseff_dvb + t7 * dabulk_cv_dvb + qov_cox * dcoxeff_dvb;
+        csg = c * dvgsteff_dvg + qov_cox * dcoxeff_dvg;
+    } else {
+        // 50/50
+        (csg, csd, csb) = (-0.5 * cgg1, -0.5 * cgd1, -0.5 * cgb1);
+    }
+
+    let cbg = cbg1 - dqac0_dvg - dqsub0_dvg;
+    let cbd = cbd1 - dqsub0_dvd;
+    let mut cbb = cbb1 - dqac0_dvb - dqsub0_dvb;
+    let cgg = cgg1 - cbg;
+    let cgd = cgd1 - cbd;
+    let mut cgb = cgb1 - cbb;
+    cgb *= b.dvbseff_dvb;
+    cbb *= b.dvbseff_dvb;
+    csb *= b.dvbseff_dvb;
+
+    ChannelCaps {
+        cggb: cgg,
+        cgsb: -(cgg + cgd + cgb),
+        cgdb: cgd,
+        cdgb: -(cgg + cbg + csg),
+        cdsb: cgg + cgd + cgb + cbg + cbd + cbb + csg + csd + csb,
+        cddb: -(cgd + cbd + csd),
+        cbgb: cbg,
+        cbsb: -(cbg + cbd + cbb),
+        cbdb: cbd,
+    }
+}
+
+/// Purpose: Reject model selectors whose small-signal terms are not ported.
+/// Rationale: The DC load ignores these selectors, so stamping AC anyway would give a wrong response without a warning.
+fn check_ac_support(name: &str, m: &Bsim4Model) -> Result<(), SimError> {
+    let selectors = [
+        ("CAPMOD", m.cap_mod, m.cap_mod == 0 || m.cap_mod == 1),
+        ("CVCHARGEMOD", m.cv_charge_mod, m.cv_charge_mod != 0),
+        ("ACNQSMOD", m.ac_nqs_mod, m.ac_nqs_mod != 0),
+        ("RDSMOD", m.rds_mod, m.rds_mod != 0),
+        ("RGATEMOD", m.rgate_mod, m.rgate_mod != 0),
+        ("RBODYMOD", m.rbody_mod, m.rbody_mod != 0),
+        ("IGCMOD", m.igc_mod, m.igc_mod != 0),
+        ("IGBMOD", m.igb_mod, m.igb_mod != 0),
+        ("MTRLMOD", m.mtrl_mod, m.mtrl_mod != 0),
+    ];
+    match selectors.iter().find(|(_, _, unsupported)| *unsupported) {
+        Some((selector, value, _)) => Err(SimError::Other(format!(
+            "{name}: BSIM4 AC analysis does not support {selector}={value}"))),
+        None => Ok(()),
+    }
+}
+
+/// Purpose: Stamp the small-signal conductances and capacitances at `omega`.
+/// Assumptions: The MODEINITSMSIG load has set the conductances and capacitances at the operating point.
+/// Constraints: Quasi-static, with no gate, body or bias-dependent source/drain resistance and no gate tunneling.
+/// Reference: ngspice/src/spicelib/devices/bsim4/b4acld.c
+fn bsim4_ac_load(dev: &Bsim4, mna: &mut MnaSystem, omega: f64) -> Result<(), SimError> {
+    check_ac_support(&dev.name, &dev.model)?;
+    let (d, s) = (dev.nd, dev.ns);
+    let (dp, gp, sp, bp) = (dev.dp, dev.gp, dev.sp, dev.bp);
+    let c = &dev.channel;
+    let (cgdo, cgso, cgbo) = (dev.cgdo, dev.cgso, dev.param.cgbo);
+    let forward = dev.mode >= 0;
+
+    // Put the channel's own drain and source back on the device terminals.
+    let csd = -(c.cddb + c.cgdb + c.cbdb);
+    let csg = -(c.cdgb + c.cggb + c.cbgb);
+    let css = -(c.cdsb + c.cgsb + c.cbsb);
+    let (cgd, cgs, cbd, cbs, cdg, cdd, cds, csg, csd, css) = if forward {
+        (c.cgdb, c.cgsb, c.cbdb, c.cbsb, c.cdgb, c.cddb, c.cdsb, csg, csd, css)
+    } else {
+        (c.cgsb, c.cgdb, c.cbsb, c.cbdb, csg, css, csd, c.cdgb, c.cdsb, c.cddb)
+    };
+
+    let xcgg = (c.cggb + cgdo + cgso + cgbo) * omega;
+    let xcgd = (cgd - cgdo) * omega;
+    let xcgs = (cgs - cgso) * omega;
+    let xcdg = (cdg - cgdo) * omega;
+    let xcdd = (cdd + dev.capbd + cgdo) * omega;
+    let xcds = cds * omega;
+    let xcsg = (csg - cgso) * omega;
+    let xcsd = csd * omega;
+    let xcss = (css + dev.capbs + cgso) * omega;
+    let xcbg = (c.cbgb - cgbo) * omega;
+    let xcbd = (cbd - dev.capbd) * omega;
+    let xcbs = (cbs - dev.capbs) * omega;
+
+    let m = dev.mult_q;
+    let imaginary = [
+        (gp, [xcgg, xcgd, xcgs]),
+        (dp, [xcdg, xcdd, xcds]),
+        (sp, [xcsg, xcsd, xcss]),
+        (bp, [xcbg, xcbd, xcbs]),
+    ];
+    for (row, [to_g, to_d, to_s]) in imaginary {
+        mna.stamp_imag(row, gp, m * to_g);
+        mna.stamp_imag(row, dp, m * to_d);
+        mna.stamp_imag(row, sp, m * to_s);
+        mna.stamp_imag(row, bp, -m * (to_g + to_d + to_s));
+    }
+
+    // A current into `from` and out of `to`, controlled by gate, drain and bulk voltages
+    // relative to `reference`.
+    let m = dev.mult_i;
+    let mut controlled = |from: usize, to: usize, reference: usize, other: usize, g: f64, d: f64, b: f64| {
+        for (row, sign) in [(from, m), (to, -m)] {
+            mna.stamp(row, gp, sign * g);
+            mna.stamp(row, other, sign * d);
+            mna.stamp(row, bp, sign * b);
+            mna.stamp(row, reference, -sign * (g + d + b));
+        }
+    };
+    let (drain, source) = if forward { (dp, sp) } else { (sp, dp) };
+    controlled(drain, source, source, drain, dev.gm, dev.gds, dev.gmbs);
+    controlled(drain, bp, source, drain, dev.gbgs, dev.gbds, dev.gbbs);
+    controlled(dp, bp, sp, dp, dev.ggidlg, dev.ggidld, dev.ggidlb);
+    controlled(sp, bp, dp, sp, dev.ggislg, dev.ggisls, dev.ggislb);
+
+    for (a, b, g) in [
+        (dp, bp, dev.gbd),
+        (sp, bp, dev.gbs),
+        (d, dp, dev.drain_conductance),
+        (s, sp, dev.source_conductance),
+    ] {
+        mna.stamp(a, a, m * g);
+        mna.stamp(b, b, m * g);
+        mna.stamp(a, b, -m * g);
+        mna.stamp(b, a, -m * g);
+    }
     Ok(())
 }

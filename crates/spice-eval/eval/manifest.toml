@@ -1353,3 +1353,51 @@ name = "[L6] RC DC 12"
 file = "dc/L6_rc_dc_12.cir"
 abs = 0.01
 rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM4 reverse pass gate"
+file = "dc/L6_bsim4_reverse_pass.cir"
+abs = 1e-7
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 reverse PMOS pass gate"
+file = "dc/L6_bsim4_reverse_pmos.cir"
+abs = 1e-7
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC forward"
+file = "ac/L6_bsim4_ac_forward.cir"
+abs = 1e-7
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC reverse"
+file = "ac/L6_bsim4_ac_reverse.cir"
+abs = 1e-7
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC forward 4.8"
+file = "ac/L6_bsim4_ac_forward_v48.cir"
+abs = 1e-7
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC reverse 4.8"
+file = "ac/L6_bsim4_ac_reverse_v48.cir"
+abs = 1e-7
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC off state"
+file = "ac/L6_bsim4_ac_off.cir"
+abs = 1e-7
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC PMOS"
+file = "ac/L6_bsim4_ac_pmos.cir"
+abs = 1e-7
+rel = 0.001

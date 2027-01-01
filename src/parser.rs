@@ -2485,11 +2485,13 @@ fn parse_model_line(
                             "IGCMOD" => model.igc_mod = val as i32,
                             "IGBMOD" => model.igb_mod = val as i32,
                             "GIDLMOD" => model.gidl_mod = val as i32,
+                            "CVCHARGEMOD" => model.cv_charge_mod = val as i32,
+                            "ACNQSMOD" => model.ac_nqs_mod = val as i32,
                             "BINUNIT" => model.bin_unit = val as i32,
                             "TNOM" => { model.tnom = val + 273.15; model.tnom_given = true; }
                             "DLC" => { model.dlc = val; model.dlc_given = true; }
-                            "DWC" => model.dwc = val,
-                            "DWJ" => model.dwj = val,
+                            "DWC" => { model.dwc = val; model.dwc_given = true; }
+                            "DWJ" => { model.dwj = val; model.dwj_given = true; }
                             "CF" => { model.cf = val; model.cf_given = true; }
                             "CGSL" => model.cgsl = val,
                             "CGDL" => model.cgdl = val,
@@ -2503,6 +2505,7 @@ fn parse_model_line(
                             "VOFFCVL" => model.voffcvl = val,
                             "ACDE" => model.acde = val,
                             "MOIN" => model.moin = val,
+                            "XPART" => model.xpart = val,
                             "CGDO" => { model.cgdo = val; model.cgdo_given = true; }
                             "CGSO" => { model.cgso = val; model.cgso_given = true; }
                             "CGBO" => { model.cgbo = val; model.cgbo_given = true; }
@@ -2563,13 +2566,25 @@ fn parse_model_line(
                             "PBD" => model.dbulk_jct_potential = val,
                             "PBSWS" => model.ssidewall_jct_potential = val,
                             "PBSWD" => model.dsidewall_jct_potential = val,
+                            "PBSWGS" => model.sgate_sidewall_jct_potential = val,
+                            "PBSWGD" => model.dgate_sidewall_jct_potential = val,
+                            "CJSWS" => model.sunit_length_sidewall_jct_cap = val,
+                            "CJSWD" => model.dunit_length_sidewall_jct_cap = val,
+                            "CJSWGS" => model.sunit_length_gate_sidewall_jct_cap = val,
+                            "CJSWGD" => model.dunit_length_gate_sidewall_jct_cap = val,
+                            "MJSWS" => model.sbulk_jct_side_grading_coeff = val,
+                            "MJSWD" => model.dbulk_jct_side_grading_coeff = val,
+                            "MJSWGS" => model.sbulk_jct_gate_side_grading_coeff = val,
+                            "MJSWGD" => model.dbulk_jct_gate_side_grading_coeff = val,
                             "CJS" => model.sunit_area_jct_cap = val,
                             "CJD" => model.dunit_area_jct_cap = val,
                             "MJS" => model.sbulk_jct_bot_grading_coeff = val,
                             "MJD" => model.dbulk_jct_bot_grading_coeff = val,
                             "NJS" => model.sjct_emission_coeff = val,
                             "NJD" => model.djct_emission_coeff = val,
-                            "LEVEL" | "VERSION" => {} // already handled
+                            // VERSION=4.5 means 4.5.0. ngspice runs 4.0 to 4.5 in bsim4v5.
+                            "VERSION" => model.version_45 = val < 4.6,
+                            "LEVEL" => {} // already handled
                             _ => {} // ignore unknown params
                         }
                     }
