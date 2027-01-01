@@ -1,10 +1,66 @@
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 use sparse_rs::markowitz::MarkowitzMatrix;
 use sparse_rs::markowitz::matrix::NONE;
 
 /// Matrix element handle — caches the arena index from get_element.
 /// Matches ngspice's `double*` pointers cached during TSTALLOC.
 pub type MatElt = u32;
+
+/// Purpose: Hash a (row, col) pair with one multiply per word.
+/// Rationale: The default SipHash took up to a third of a simulation. Its protection against hostile keys is not needed for equation numbers.
+/// Reference: plans/20261231_185018_ngspice-benchmarks-and-acceleration.md
+#[derive(Default)]
+struct IndexHasher(u64);
+
+impl Hasher for IndexHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.write_u32(u32::from(b));
+        }
+    }
+    fn write_u32(&mut self, word: u32) {
+        self.0 = (self.0.rotate_left(5) ^ u64::from(word)).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+    fn finish(&self) -> u64 {
+        self.0 ^ (self.0 >> 32)
+    }
+}
+
+type ElementMap = HashMap<(u32, u32), u32, BuildHasherDefault<IndexHasher>>;
+
+/// Purpose: Remember the order in which devices stamped the matrix, so that the next load finds each handle without a lookup.
+/// Rationale: Devices are visited in a fixed order and stamp a mostly fixed sequence. Each entry carries its key and is checked on use, so a changed sequence costs a lookup and never a wrong element.
+/// Reference: plans/20261231_185018_ngspice-benchmarks-and-acceleration.md
+#[derive(Default)]
+struct StampTape {
+    entries: Vec<((u32, u32), u32)>,
+    next: usize,
+}
+
+impl StampTape {
+    fn rewind(&mut self) {
+        self.next = 0;
+    }
+
+    #[inline]
+    fn follow(&mut self, key: (u32, u32)) -> Option<u32> {
+        let &(expected, handle) = self.entries.get(self.next)?;
+        if expected != key {
+            return None;
+        }
+        self.next += 1;
+        Some(handle)
+    }
+
+    fn record(&mut self, key: (u32, u32), handle: u32) {
+        match self.entries.get_mut(self.next) {
+            Some(entry) => *entry = (key, handle),
+            None => self.entries.push((key, handle)),
+        }
+        self.next += 1;
+    }
+}
 
 /// Modified Nodal Analysis matrix system.
 ///
@@ -24,7 +80,8 @@ pub struct MnaSystem {
     needs_order: bool,
     skip_preorder: bool,
     /// Element handle cache: (ext_row, ext_col) → arena index.
-    elt_cache: HashMap<(u32, u32), u32>,
+    elt_cache: ElementMap,
+    tape: StampTape,
     pub rhs: Vec<f64>,
     pub rhs_old: Vec<f64>,
     /// Imaginary RHS for AC analysis. Matches ngspice CKTirhs.
@@ -46,7 +103,8 @@ impl MnaSystem {
             matrix: MarkowitzMatrix::new(size),
             needs_order: true,
             skip_preorder: false,
-            elt_cache: HashMap::new(),
+            elt_cache: ElementMap::default(),
+            tape: StampTape::default(),
             rhs: vec![0.0; size + 1],
             rhs_old: vec![0.0; size + 1],
             irhs: vec![0.0; size + 1],
@@ -120,22 +178,30 @@ impl MnaSystem {
         self.matrix.el_mut(handle).real += value;
     }
 
+    /// Handle to stamp `value` through, or None when the value is zero.
+    /// A zero never creates an element, which keeps the sparsity pattern, and so the pivot order, unchanged.
+    #[inline]
+    fn stamp_handle(&mut self, row: usize, col: usize, value: f64) -> Option<MatElt> {
+        let key = (row as u32, col as u32);
+        if let Some(handle) = self.tape.follow(key) {
+            return (value != 0.0).then_some(handle);
+        }
+        if value == 0.0 {
+            return None;
+        }
+        let handle = self.find_or_create_element(row, col);
+        self.tape.record(key, handle);
+        Some(handle)
+    }
+
     /// Stamp by (row, col) — caches element handles on first call.
     pub fn stamp(&mut self, row: usize, col: usize, value: f64) {
-        if row == 0 || col == 0 || value == 0.0 {
+        if row == 0 || col == 0 {
             return;
         }
-        let key = (row as u32, col as u32);
-        let handle = if let Some(&h) = self.elt_cache.get(&key) {
-            h
-        } else {
-            let int_row = self.translate_node(row);
-            let int_col = self.translate_node(col);
-            let h = self.matrix.get_element(int_row as u32, int_col as u32);
-            self.elt_cache.insert(key, h);
-            h
-        };
-        self.matrix.el_mut(handle).real += value;
+        if let Some(handle) = self.stamp_handle(row, col, value) {
+            self.matrix.el_mut(handle).real += value;
+        }
     }
 
     /// Add a value to the RHS at equation `row` (1-based, 0 = ground ignored).
@@ -155,20 +221,12 @@ impl MnaSystem {
 
     /// Stamp imaginary value by (row, col).
     pub fn stamp_imag(&mut self, row: usize, col: usize, value: f64) {
-        if row == 0 || col == 0 || value == 0.0 {
+        if row == 0 || col == 0 {
             return;
         }
-        let key = (row as u32, col as u32);
-        let handle = if let Some(&h) = self.elt_cache.get(&key) {
-            h
-        } else {
-            let int_row = self.translate_node(row);
-            let int_col = self.translate_node(col);
-            let h = self.matrix.get_element(int_row as u32, int_col as u32);
-            self.elt_cache.insert(key, h);
-            h
-        };
-        self.matrix.el_mut(handle).imag += value;
+        if let Some(handle) = self.stamp_handle(row, col, value) {
+            self.matrix.el_mut(handle).imag += value;
+        }
     }
 
     /// Add a value to the imaginary RHS at equation `row`.
@@ -190,12 +248,14 @@ impl MnaSystem {
 
     /// Clear all matrix element values and RHS. Matches SMPclear.
     pub fn clear(&mut self) {
+        self.tape.rewind();
         self.matrix.clear();
         for v in &mut self.rhs { *v = 0.0; }
     }
 
     /// Clear for complex AC analysis. Matches SMPcClear (zeros real+imag+RHS).
     pub fn clear_complex(&mut self) {
+        self.tape.rewind();
         self.matrix.clear(); // zeros both real and imag
         for v in &mut self.rhs { *v = 0.0; }
         for v in &mut self.irhs { *v = 0.0; }
