@@ -2416,6 +2416,7 @@ fn parse_model_line(
                             "A1" => model.a1 = val,
                             "A2" => model.a2 = val,
                             "KETA" => model.keta = val,
+                            "KETAC" => model.ketac = val,
                             "NSUB" => { model.nsub = val; model.nsub_given = true; }
                             "NDEP" => { model.ndep = val; model.ndep_given = true; }
                             "NSD" => model.nsd = val,

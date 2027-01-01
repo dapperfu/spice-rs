@@ -421,7 +421,7 @@ impl Default for Bsim4Model {
             &mut m.dbulk_jct_bot_grading_coeff, &mut m.dbulk_jct_side_grading_coeff,
             &mut m.sbulk_jct_gate_side_grading_coeff, &mut m.dbulk_jct_gate_side_grading_coeff,
             &mut m.sgate_sidewall_jct_potential, &mut m.dgate_sidewall_jct_potential,
-            &mut m.ud, &mut m.dmci,
+            &mut m.ud, &mut m.dmci, &mut m.ketac,
             &mut m.djct_sat_cur_density, &mut m.dsidewall_sat_cur_density, &mut m.dgate_sidewall_sat_cur_density,
             &mut m.djct_emission_coeff, &mut m.djct_temp_exponent,
             &mut m.ijthdfwd, &mut m.ijthdrev, &mut m.xjbvd, &mut m.bvd,
@@ -520,7 +520,9 @@ impl Bsim4Model {
         if !self.dlc_given { self.dlc = self.lint; }
         if !self.dwc_given { self.dwc = self.wint; }
         if !self.dwj_given { self.dwj = self.dwc; }
-        if self.ketac == 0.0 { self.ketac = self.keta; }
+        inherit(&mut self.ketac, self.keta);
+        // bsim4v5 has no KETAC.
+        if self.version_45 { self.ketac = self.keta; }
         if !self.dsub_given { self.dsub = self.drout; }
         if !self.toxp_given { self.toxp = self.toxe; }
         if !self.toxm_given { self.toxm = self.toxe; }
@@ -1667,23 +1669,26 @@ fn bsim4_load(
         d_abulk_d_vg *= t10;
     }
 
-    // keta scaling
-    t2 = p.keta * vbseff;
+    // KETA scales Abulk for the current, KETAC for the charge.
+    let body_factor = |keta: f64| {
+        let t2 = keta * vbseff;
+        if t2 >= -0.9 {
+            let t0 = 1.0 / (1.0 + t2);
+            (t0, -keta * t0 * t0)
+        } else {
+            let t1 = 1.0 / (0.8 + t2);
+            ((17.0 + 20.0 * t2) * t1, -keta * t1 * t1)
+        }
+    };
+    let (factor_q, d_factor_q_d_vb) = body_factor(m.ketac);
+    let abulk0_q = abulk0 * factor_q;
+    let d_abulk0_q_d_vb = d_abulk0_d_vb * factor_q + abulk0 * d_factor_q_d_vb;
+    let (factor, d_factor_d_vb) = body_factor(p.keta);
+    d_abulk_d_vg *= factor;
+    d_abulk_d_vb = d_abulk_d_vb * factor + abulk * d_factor_d_vb;
+    abulk *= factor;
+    abulk0 *= factor;
     let mut d_t0_d_vb: f64;
-    if t2 >= -0.9 {
-        t0 = 1.0 / (1.0 + t2);
-        d_t0_d_vb = -p.keta * t0 * t0;
-    } else {
-        t1 = 1.0 / (0.8 + t2);
-        t0 = (17.0 + 20.0 * t2) * t1;
-        d_t0_d_vb = -p.keta * t1 * t1;
-    }
-
-    d_abulk_d_vg *= t0;
-    d_abulk_d_vb = d_abulk_d_vb * t0 + abulk * d_t0_d_vb;
-    let d_abulk0_d_vb_save = d_abulk0_d_vb * t0 + abulk0 * d_t0_d_vb;
-    abulk *= t0;
-    abulk0 *= t0;
 
     // --- Mobility ---
     let t14 = 0.0_f64; // mtrlMod=0
@@ -2402,7 +2407,7 @@ fn bsim4_load(
             vbseff, dvbseff_dvb: d_vbseff_d_vb,
             vgst, dvth_dvd: d_vth_d_vd, dvth_dvb: d_vth_d_vb,
             n, dn_dvd: dn_d_vd, dn_dvb: dn_d_vb,
-            abulk0, dabulk0_dvb: d_abulk0_d_vb_save,
+            abulk0: abulk0_q, dabulk0_dvb: d_abulk0_q_d_vb,
             nf: dev.nf, vfbzb: dev.vfbzb, vtfbphi2: dev.vtfbphi2,
             toxp: dev.toxp, coxp: dev.coxp,
         });
@@ -3050,7 +3055,7 @@ struct ChannelBias {
 
 /// Purpose: Compute the channel capacitances of the charge-thickness model (capMod 2, cvchargeMod 0).
 /// Rationale: Variable names follow b4ld.c so the two can be read side by side.
-/// Assumptions: KETAC equals KETA, so Abulk0_Q is Abulk0. mtrlMod is 0. VbseffCV equals Vbseff, because phi - Phis is Vbseff.
+/// Assumptions: `abulk0` is Abulk0_Q, scaled by KETAC. mtrlMod is 0. VbseffCV equals Vbseff, because phi - Phis is Vbseff.
 /// Constraints: Only capacitances are returned. Transient also needs qgate, qbulk and qdrn.
 /// Reference: ngspice/src/spicelib/devices/bsim4/b4ld.c, VgsteffCV and CTM sections
 fn channel_caps(m: &Bsim4Model, p: &Bsim4SizeDepParam, b: &ChannelBias) -> ChannelCaps {
