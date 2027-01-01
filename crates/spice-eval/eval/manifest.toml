@@ -1491,3 +1491,51 @@ name = "[L6] BSIM4 AC KETAC"
 file = "ac/L6_bsim4_ac_ketac.cir"
 abs = 1e-8
 rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN forward"
+file = "tran/L6_bsim4_tran_forward.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN reverse"
+file = "tran/L6_bsim4_tran_reverse.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN PMOS"
+file = "tran/L6_bsim4_tran_pmos.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN forward 4.8"
+file = "tran/L6_bsim4_tran_forward_v48.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN reverse 4.8"
+file = "tran/L6_bsim4_tran_reverse_v48.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN PMOS 4.8"
+file = "tran/L6_bsim4_tran_pmos_v48.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN Vds crossing 4.8"
+file = "tran/L6_bsim4_tran_crossing.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN UIC"
+file = "tran/L6_bsim4_tran_uic.cir"
+abs = 1e-9
+rel = 1e-5

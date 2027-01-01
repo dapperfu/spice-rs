@@ -1,0 +1,13 @@
+* BSIM4 4.8 pass gate, Vds changes sign while switching
+VG in 0 PULSE(-0.8 1.4 20p 60p 60p 300p 900p)
+RG in g 2k
+VA a 0 PULSE(0 1.2 50p 200p 200p 100p 700p)
+RA a x 1k
+CL y 0 5f
+RL y vh 20k
+VH vh 0 0.6
+M1 x g y b NM W=3u L=0.13u
+RB b 0 3k
+.model NM NMOS (LEVEL=14 VERSION=4.8 TOXE=3n VTH0=0.4 U0=0.04 XPART=1 CGSL=1e-10 CGDL=2e-10)
+.tran 2p 180p
+.end
