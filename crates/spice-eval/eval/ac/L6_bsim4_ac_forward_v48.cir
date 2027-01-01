@@ -1,0 +1,11 @@
+* BSIM4 4.8 common source, forward mode
+VDD vdd 0 1.2
+VG in 0 0.7 AC 1
+RG in g 1k
+RD vdd d 5k
+RS s 0 200
+RB b 0 2k
+M1 d g s b NM W=1u L=0.1u
+.model NM NMOS (LEVEL=14 VERSION=4.8 TOXE=3n VTH0=0.4 U0=0.04)
+.ac dec 5 1k 10g
+.end
