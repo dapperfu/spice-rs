@@ -1,5 +1,7 @@
 //! Arena-based Sparse 1.3 matrix frame.
 
+use super::plan::FactorPlan;
+
 /// Sentinel replacing a NULL element pointer.
 pub const NONE: u32 = u32::MAX;
 
@@ -43,6 +45,12 @@ pub struct MarkowitzMatrix {
     pub originals: i32,
     pub error_singular: bool,
     allocated_size: usize,
+    /// Flat form of the current pattern and pivot order, built on the first refactor.
+    pub(crate) plan: Option<FactorPlan>,
+    /// True while `plan`, not `elements`, holds the LU factors.
+    pub(crate) factors_in_plan: bool,
+    /// Scratch list for the pivot exchanges.
+    pub(crate) sort_buffer: Vec<u32>,
 }
 
 impl MarkowitzMatrix {
@@ -95,6 +103,9 @@ impl MarkowitzMatrix {
             originals: 0,
             error_singular: false,
             allocated_size: allocated,
+            plan: None,
+            factors_in_plan: false,
+            sort_buffer: Vec::new(),
         }
     }
 
@@ -129,14 +140,11 @@ impl MarkowitzMatrix {
 
     /// Zero every stored value. Matches `spClear`.
     pub fn clear(&mut self) {
-        for col in 1..=self.size {
-            let mut idx = self.first_in_col[col];
-            while idx != NONE {
-                self.elements[idx as usize].real = 0.0;
-                self.elements[idx as usize].imag = 0.0;
-                idx = self.elements[idx as usize].next_in_col;
-            }
+        for element in &mut self.elements {
+            element.real = 0.0;
+            element.imag = 0.0;
         }
+        self.factors_in_plan = false;
         self.factored = false;
         self.error_singular = false;
         self.previous_complex = self.complex;
@@ -150,6 +158,7 @@ impl MarkowitzMatrix {
         }
         let size = self.size;
         self.reordered = true;
+        self.plan = None;
         let mut start_at = 1usize;
         loop {
             let mut another_pass = false;
@@ -251,6 +260,7 @@ impl MarkowitzMatrix {
     }
 
     pub(crate) fn create_element(&mut self, row: i32, col: i32, prev_in_col: u32, fillin: bool) -> u32 {
+        self.plan = None;
         let idx = self.elements.len() as u32;
         self.elements.push(Element {
             real: 0.0,

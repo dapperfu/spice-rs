@@ -19,22 +19,9 @@ fn cmplx_reciprocal(re: f64, im: f64) -> (f64, f64) {
     }
 }
 
-/// Solve `A x = b` with a factored real matrix.
-///
-/// `b` is 0-based length `n` holding external RHS entries `rhs[1..=n]`.
-pub fn solve_with_matrix(matrix: &MarkowitzMatrix, b: &mut [f64]) -> Result<(), FactorError> {
+/// Substitution through the linked elements, for factors left there by the ordering pass.
+fn solve_linked(matrix: &MarkowitzMatrix, intermediate: &mut [f64]) -> Result<(), FactorError> {
     let n = matrix.size;
-    if n == 0 {
-        return Ok(());
-    }
-    if b.len() < n {
-        return Err(FactorError::Singular);
-    }
-    let mut intermediate = vec![0.0; n + 1];
-    for i in 1..=n {
-        let ext = matrix.int_to_ext_row[i];
-        intermediate[i] = if ext >= 1 && ext <= n { b[ext - 1] } else { 0.0 };
-    }
     for i in 1..=n {
         let temp0 = intermediate[i];
         if temp0 != 0.0 {
@@ -66,6 +53,29 @@ pub fn solve_with_matrix(matrix: &MarkowitzMatrix, b: &mut [f64]) -> Result<(), 
         }
         intermediate[i] = temp;
     }
+    Ok(())
+}
+
+/// Solve `A x = b` with a factored real matrix.
+///
+/// `b` is 0-based length `n` holding external RHS entries `rhs[1..=n]`.
+pub fn solve_with_matrix(matrix: &MarkowitzMatrix, b: &mut [f64]) -> Result<(), FactorError> {
+    let n = matrix.size;
+    if n == 0 {
+        return Ok(());
+    }
+    if b.len() < n {
+        return Err(FactorError::Singular);
+    }
+    let mut intermediate = vec![0.0; n + 1];
+    for i in 1..=n {
+        let ext = matrix.int_to_ext_row[i];
+        intermediate[i] = if ext >= 1 && ext <= n { b[ext - 1] } else { 0.0 };
+    }
+    match &matrix.plan {
+        Some(plan) if matrix.factors_in_plan => plan.solve(&mut intermediate),
+        _ => solve_linked(matrix, &mut intermediate)?,
+    }
     for i in 1..=n {
         let ext = matrix.int_to_ext_col[i];
         if ext >= 1 && ext <= n {
@@ -75,25 +85,13 @@ pub fn solve_with_matrix(matrix: &MarkowitzMatrix, b: &mut [f64]) -> Result<(), 
     Ok(())
 }
 
-/// Solve a factored complex system. `b_re`/`b_im` are 0-based external RHS.
-pub fn solve_complex_with_matrix(
+/// Complex counterpart of `solve_linked`.
+fn solve_complex_linked(
     matrix: &MarkowitzMatrix,
-    b_re: &mut [f64],
-    b_im: &mut [f64],
+    int_re: &mut [f64],
+    int_im: &mut [f64],
 ) -> Result<(), FactorError> {
     let n = matrix.size;
-    if n == 0 {
-        return Ok(());
-    }
-    let mut int_re = vec![0.0; n + 1];
-    let mut int_im = vec![0.0; n + 1];
-    for i in 1..=n {
-        let ext = matrix.int_to_ext_row[i];
-        if ext >= 1 && ext <= n {
-            int_re[i] = b_re[ext - 1];
-            int_im[i] = b_im[ext - 1];
-        }
-    }
     for i in 1..=n {
         if int_re[i] != 0.0 || int_im[i] != 0.0 {
             let pivot = matrix.diag[i];
@@ -145,6 +143,32 @@ pub fn solve_complex_with_matrix(
         }
         int_re[i] = tre;
         int_im[i] = tim;
+    }
+    Ok(())
+}
+
+/// Solve a factored complex system. `b_re`/`b_im` are 0-based external RHS.
+pub fn solve_complex_with_matrix(
+    matrix: &MarkowitzMatrix,
+    b_re: &mut [f64],
+    b_im: &mut [f64],
+) -> Result<(), FactorError> {
+    let n = matrix.size;
+    if n == 0 {
+        return Ok(());
+    }
+    let mut int_re = vec![0.0; n + 1];
+    let mut int_im = vec![0.0; n + 1];
+    for i in 1..=n {
+        let ext = matrix.int_to_ext_row[i];
+        if ext >= 1 && ext <= n {
+            int_re[i] = b_re[ext - 1];
+            int_im[i] = b_im[ext - 1];
+        }
+    }
+    match &matrix.plan {
+        Some(plan) if matrix.factors_in_plan => plan.solve_complex(&mut int_re, &mut int_im),
+        _ => solve_complex_linked(matrix, &mut int_re, &mut int_im)?,
     }
     for i in 1..=n {
         let ext = matrix.int_to_ext_col[i];
