@@ -1,0 +1,9 @@
+* BSIM4 RSH with RGEOMOD contact resistance
+VDD vdd 0 1.2
+VG g 0 0
+RD vdd d 5k
+RS s 0 200
+M1 d g s 0 NM W=1u L=0.1u NF=3 RGEOMOD=4
+.model NM NMOS (LEVEL=14 VERSION=4.8 TOXE=3n VTH0=0.4 U0=0.04 RSH=100 DMCG=0.1u DMCI=0.08u)
+.dc VG 0 1.2 0.05
+.end
