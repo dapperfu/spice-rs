@@ -15,26 +15,27 @@ Measured on an Intel Core Ultra 7 355 against ngspice 45.2.
 
 | circuit | unknowns | before ms | now ms | gain | ngspice ms | ngspice KLU ms | now vs ngspice | worst RMS error |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| bjt_filter_ac | 470 | 98.9 | 18.5 | 5.3x | 15.2 | 22.1 | 0.82x | 0.000% |
-| bjt_filter_tran | 470 | 145.0 | 35.4 | 4.1x | 39.4 | 40.6 | 1.11x | 0.000% |
-| bsim3_adder_tran | 148 | 221.2 | 136.7 | 1.6x | 138.7 | 140.8 | 1.01x | 0.000% |
-| bsim3_multiplier_tran | 234 | 386.2 | 241.8 | 1.6x | 246.3 | 247.2 | 1.02x | 0.000% |
-| bsim4_chain_dc | 44 | 145.4 | 97.2 | 1.5x | 59.8 | 60.7 | 0.62x | 0.004% |
-| diode_multiplier_tran | 83 | 594.6 | 174.3 | 3.4x | 180.2 | 215.4 | 1.03x | 0.000% |
-| mos1_ring_tran | 56 | 1498.1 | 587.1 | 2.6x | 592.5 | 495.4 | 1.01x | 2.260% |
-| rc_mesh_ac | 578 | 106.1 | 26.4 | 4.0x | 29.5 | 20.3 | 1.12x | 0.000% |
-| rc_mesh_large_tran | 1602 | 1338.9 | 224.7 | 6.0x | 527.2 | 139.6 | 2.35x | 0.000% |
-| rc_mesh_tran | 578 | 537.8 | 118.1 | 4.6x | 252.8 | 110.5 | 2.14x | 0.000% |
-| rlc_line_tran | 603 | 1476.3 | 348.8 | 4.2x | 376.9 | 482.0 | 1.08x | 0.000% |
-| **total** | | 6548 | 2009 | 3.3x | 2458 | 1975 | 1.22x | |
+| bjt_filter_ac | 470 | 77.0 | 15.8 | 4.9x | 14.0 | 19.9 | 0.89x | 0.000% |
+| bjt_filter_tran | 470 | 119.2 | 31.6 | 3.8x | 36.3 | 36.1 | 1.15x | 0.000% |
+| bsim3_adder_tran | 148 | 186.8 | 126.5 | 1.5x | 130.3 | 130.9 | 1.03x | 0.000% |
+| bsim3_multiplier_tran | 234 | 324.2 | 220.1 | 1.5x | 230.7 | 227.6 | 1.05x | 0.000% |
+| bsim4_chain_dc | 44 | 122.4 | 36.2 | 3.4x | 55.1 | 56.0 | 1.52x | 0.005% |
+| diode_multiplier_tran | 83 | 504.4 | 157.3 | 3.2x | 161.6 | 195.0 | 1.03x | 0.000% |
+| mos1_ring_tran | 56 | 1271.5 | 532.3 | 2.4x | 538.5 | 456.6 | 1.01x | 2.260% |
+| rc_mesh_ac | 578 | 91.8 | 23.7 | 3.9x | 28.2 | 18.4 | 1.19x | 0.000% |
+| rc_mesh_large_tran | 1602 | 1262.7 | 205.0 | 6.2x | 527.9 | 129.5 | 2.58x | 0.000% |
+| rc_mesh_tran | 578 | 497.5 | 111.7 | 4.5x | 254.0 | 100.5 | 2.27x | 0.000% |
+| rlc_line_tran | 603 | 1347.7 | 311.2 | 4.3x | 353.3 | 427.7 | 1.14x | 0.000% |
+| **total** | | 5805 | 1771 | 3.3x | 2330 | 1798 | 1.32x | |
 
 - Times are the best of 7 runs (5 for "before"), analysis only, in series, pinned to one core. Parsing and output are
   excluded. ngspice ran with `num_threads=1`.
-- "Before" is spice-rs with the BSIM3 fix below but none of the speedups.
+- "Before" is spice-rs with the BSIM3 fix below but none of the speedups. The `bsim4_chain_dc` gain also includes the later
+  BSIM4 fixes, which changed its waveform; on its own the speedup work took it from 145 to 97 ms in an earlier run.
 - "ngspice" is its default Sparse 1.3 solver. The last ratio column is against that solver. KLU is still faster than
-  spice-rs on `mos1_ring_tran`, `rc_mesh_ac`, `rc_mesh_tran` and `rc_mesh_large_tran`, and either ngspice solver is
-  faster on `bsim4_chain_dc`.
-- Other programs were using the machine (load average 5 to 9), so treat differences under about 5% as ties.
+  spice-rs on `mos1_ring_tran`, `rc_mesh_ac`, `rc_mesh_tran` and `rc_mesh_large_tran`, and the default
+  solver on `bjt_filter_ac`.
+- Other programs were using the machine (load average 2 to 3), so treat differences under about 5% as ties.
 - `mos1_ring_tran` is a free-running oscillator. In an 11-stage version the engines start from operating points 1.7 mV
   apart, which is inside the default tolerance, and the phase difference then grows. With `reltol=1e-5` over 50 ns the
   51-stage ring agrees to 0.021%.
@@ -51,7 +52,7 @@ Measured on an Intel Core Ultra 7 355 against ngspice 45.2.
 | Copying the right-hand side on every solve | Solve in place |
 | Truncation error, one charge at a time | Four charges per step in vectorizable arrays (`src/integration.rs`) |
 
-Every step left all 103 benchmark waveforms bit-identical.
+Every speedup left all 103 benchmark waveforms bit-identical.
 
 ## SIMD and compiler options
 
@@ -67,12 +68,13 @@ transistors at once, by SIMD or threads. Neither has been tried.
 
 ## Engine problems found
 
-Fixed: BSIM3 with Vds < 0 stamped gm and gmbs with the wrong sign, so the adder's DC solution did not converge.
+Fixed:
+
+- BSIM3 with Vds < 0 stamped gm and gmbs with the wrong sign, so the adder's DC solution did not converge.
+- BSIM4 with Vds < 0 was wrong in DC, had no AC response, and ignored charge in transient analysis.
+- BSIM4 ignored `AD`, `AS`, `PD` and `PS`.
 
 Not fixed:
 
-- BSIM4 has no AC load, so `.ac` silently returns zero for its response.
-- BSIM4 with Vds < 0 is wrong in DC: 13% off ngspice on a two-transistor pass-gate deck.
-- BSIM4 charge is not integrated in transient analysis. This is why the BSIM4 benchmark is a DC sweep.
-- `AD`, `AS`, `PD` and `PS` on a MOSFET line are ignored without a warning. The ring deck uses `CBD` and `CBS` instead.
+- `AD`, `AS`, `PD` and `PS` on any MOSFET other than BSIM4 are ignored without a warning. The ring deck uses `CBD` and `CBS` instead.
 - BSIM3 `capMod` 0 to 2 is not implemented.
