@@ -70,5 +70,7 @@ BSIM4 introduces `CAPMOD=2` (charge-based model) as the default, replacing the o
 
 - BSIM4 model cards from foundries are typically 200-500 lines. Do not hand-edit them.
 - The `VERSION` parameter should match the version used during parameter extraction (4.0 through 4.8).
-- All BSIM3v3 geometry-scaling conventions (`L`, `W`, `P` prefixed variants) are retained.
+- BSIM4 also accepts `L`, `W` and `P` prefixed variants for geometry scaling. spice-rs does not apply them yet, and stops with an error when one is nonzero.
+- `RDSMOD`, `RGATEMOD`, `RBODYMOD`, `IGCMOD`, `IGBMOD`, `MTRLMOD`, and `GIDLMOD` (4.6 and later) must be 0 in spice-rs, and `MOBMOD` must be 0, 1 or 2. Any other value stops with an error.
+- `RSH` adds source and drain resistance only together with `NRS`, `NRD` or `RGEOMOD`, as in ngspice.
 - spice-rs supports BSIM4 versions 4.0 through 4.8.
