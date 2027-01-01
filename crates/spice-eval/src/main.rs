@@ -106,7 +106,14 @@ fn inject_ngspice_deck(netlist: &str, names: &[String], analysis: &Analysis) -> 
         body.push('\n');
     }
     body.push_str(".control\nset noaskquit\nset nobreak\n");
-    let _ = names;
+    /*
+     * Purpose: Compare the internal nodes of devices with series resistance, such as m1#drain.
+     * Rationale: ngspice leaves them out of "print all" unless each one is saved by name, and "save all" drops them again.
+     * Constraints: Decks without such nodes keep the default save list.
+     */
+    if names.iter().any(|name| name.starts_with("v(") && name.contains('#')) {
+        body.push_str(&format!("save {}\n", names.join(" ")));
+    }
     match analysis {
         Analysis::Op => {
             body.push_str("op\nprint all\n");
