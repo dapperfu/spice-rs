@@ -1617,3 +1617,15 @@ name = "[L6] BSIM4 DC temp over options temp"
 file = "dc/L6_bsim4_dc_temp_over_options.cir"
 abs = 1e-8
 rel = 0.0001
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN subthreshold slope"
+file = "tran/L6_bsim4_tran_subthreshold.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN ADOS BDOS"
+file = "tran/L6_bsim4_tran_ados.cir"
+abs = 1e-9
+rel = 1e-5
