@@ -1,4 +1,4 @@
-use crate::config::SimConfig;
+use crate::config::{IntegrationMethod, SimConfig};
 use crate::state::StateVectors;
 
 /// Compute integration coefficients — port of ngspice NIcomCof (nicomcof.c:16-206).
@@ -6,12 +6,13 @@ use crate::state::StateVectors;
 /// Fills `ag[0..6]` from current timestep `delta`, timestep history `delta_old`,
 /// integration order, and theta parameter `xmu` (0.5 for standard trapezoidal).
 ///
-/// Only trapezoidal method (orders 1-2) implemented for Phase 1.
+/// Orders 1 and 2 of both methods. A Gear step of order 2 is the only one with a nonzero `ag[2]`.
 pub fn ni_com_cof(
     delta: f64,
-    _delta_old: &[f64; 7],
+    delta_old: &[f64; 7],
     order: usize,
     xmu: f64,
+    method: IntegrationMethod,
 ) -> [f64; 7] {
     let mut ag = [0.0f64; 7];
 
@@ -20,6 +21,13 @@ pub fn ni_com_cof(
         1 => {
             ag[0] = 1.0 / delta;
             ag[1] = -1.0 / delta;
+        }
+        // Gear (nicomcof.c:52-128), solved by hand for order 2
+        2 if method == IntegrationMethod::Gear => {
+            let previous = delta_old[1];
+            ag[1] = -(delta + previous) / (delta * previous);
+            ag[2] = delta / ((delta + previous) * previous);
+            ag[0] = -(ag[1] + ag[2]);
         }
         // Trapezoidal (nicomcof.c:42-45)
         2 => {
@@ -55,6 +63,11 @@ pub fn ni_integrate(
             let q0 = states.get(0, qcap);
             let q1 = states.get(1, qcap);
             let i = ag[0] * q0 + ag[1] * q1;
+            states.set(0, ccap, i);
+        }
+        // Gear (niinteg.c:45-68)
+        2 if ag[2] != 0.0 => {
+            let i = ag[0] * states.get(0, qcap) + ag[1] * states.get(1, qcap) + ag[2] * states.get(2, qcap);
             states.set(0, ccap, i);
         }
         // Trapezoidal (niinteg.c:30-34)
@@ -107,6 +120,8 @@ pub fn smallest_truncation_step(
     const CHARGE_TOLERANCE: f64 = 1e-14;
     let factor = match order {
         1 => 0.5,
+        // cktterr.c: gearCoeff and trapCoeff
+        2 if config.method == IntegrationMethod::Gear => 0.2222222222,
         2 => 0.08333333333,
         _ => panic!("unsupported integration order {order}"),
     };
