@@ -1353,3 +1353,303 @@ name = "[L6] RC DC 12"
 file = "dc/L6_rc_dc_12.cir"
 abs = 0.01
 rel = 0.01
+
+[[circuit]]
+name = "[L6] BSIM4 reverse pass gate"
+file = "dc/L6_bsim4_reverse_pass.cir"
+abs = 1e-7
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 reverse PMOS pass gate"
+file = "dc/L6_bsim4_reverse_pmos.cir"
+abs = 1e-7
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC forward"
+file = "ac/L6_bsim4_ac_forward.cir"
+abs = 1e-7
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC reverse"
+file = "ac/L6_bsim4_ac_reverse.cir"
+abs = 1e-7
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC forward 4.8"
+file = "ac/L6_bsim4_ac_forward_v48.cir"
+abs = 1e-7
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC reverse 4.8"
+file = "ac/L6_bsim4_ac_reverse_v48.cir"
+abs = 1e-7
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC off state"
+file = "ac/L6_bsim4_ac_off.cir"
+abs = 1e-7
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC PMOS"
+file = "ac/L6_bsim4_ac_pmos.cir"
+abs = 1e-7
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 DC RSH alone"
+file = "dc/L6_bsim4_dc_rsh.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 DC RSH with NRS NRD"
+file = "dc/L6_bsim4_dc_rsh_squares.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 DC RGEOMOD"
+file = "dc/L6_bsim4_dc_rgeo.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 DC four fingers"
+file = "dc/L6_bsim4_dc_nf.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 DC junction forward"
+file = "dc/L6_bsim4_dc_junction_forward.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 DC junction forward 4.8"
+file = "dc/L6_bsim4_dc_junction_forward_v48.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 DC junction breakdown"
+file = "dc/L6_bsim4_dc_junction_breakdown.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 DC junction tunneling"
+file = "dc/L6_bsim4_dc_junction_tunneling.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC RSH alone"
+file = "ac/L6_bsim4_ac_rsh.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC RSH with NRS NRD"
+file = "ac/L6_bsim4_ac_rsh_squares.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC RGEOMOD"
+file = "ac/L6_bsim4_ac_rgeo.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC four fingers"
+file = "ac/L6_bsim4_ac_nf.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC junction size"
+file = "ac/L6_bsim4_ac_junction.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC junction size 4.8"
+file = "ac/L6_bsim4_ac_junction_v48.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 AC KETAC"
+file = "ac/L6_bsim4_ac_ketac.cir"
+abs = 1e-8
+rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN forward"
+file = "tran/L6_bsim4_tran_forward.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN reverse"
+file = "tran/L6_bsim4_tran_reverse.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN PMOS"
+file = "tran/L6_bsim4_tran_pmos.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN forward 4.8"
+file = "tran/L6_bsim4_tran_forward_v48.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN reverse 4.8"
+file = "tran/L6_bsim4_tran_reverse_v48.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN PMOS 4.8"
+file = "tran/L6_bsim4_tran_pmos_v48.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN Vds crossing 4.8"
+file = "tran/L6_bsim4_tran_crossing.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN UIC"
+file = "tran/L6_bsim4_tran_uic.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN geometry"
+file = "tran/L6_bsim4_tran_geometry.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN geometry PMOS reverse 4.8"
+file = "tran/L6_bsim4_tran_geometry_pmos_v48.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN junction forward"
+file = "tran/L6_bsim4_tran_junction_forward.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN small perimeter"
+file = "tran/L6_bsim4_tran_small_perimeter.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 DC subthreshold slope"
+file = "dc/L6_bsim4_dc_subthreshold.cir"
+abs = 1e-8
+rel = 0.0001
+
+[[circuit]]
+name = "[L6] BSIM4 DC subthreshold slope 4.8"
+file = "dc/L6_bsim4_dc_subthreshold_v48.cir"
+abs = 1e-8
+rel = 0.0001
+
+[[circuit]]
+name = "[L6] BSIM4 DC CDSC zero"
+file = "dc/L6_bsim4_dc_cdsc_zero.cir"
+abs = 1e-8
+rel = 0.0001
+
+[[circuit]]
+name = "[L6] BSIM4 DC GISL"
+file = "dc/L6_bsim4_dc_gisl.cir"
+abs = 1e-8
+rel = 0.0001
+
+[[circuit]]
+name = "[L6] BSIM4 DC AGISL zero"
+file = "dc/L6_bsim4_dc_gisl_zero.cir"
+abs = 1e-8
+rel = 0.0001
+
+[[circuit]]
+name = "[L6] BSIM4 DC GISL 4.5"
+file = "dc/L6_bsim4_dc_gisl_v45.cir"
+abs = 1e-8
+rel = 0.0001
+
+[[circuit]]
+name = "[L6] BSIM4 DC ADOS BDOS"
+file = "dc/L6_bsim4_dc_ados.cir"
+abs = 1e-8
+rel = 0.0001
+
+[[circuit]]
+name = "[L6] BSIM4 DC options temp"
+file = "dc/L6_bsim4_dc_options_temp.cir"
+abs = 1e-8
+rel = 0.0001
+
+[[circuit]]
+name = "[L6] BSIM4 DC temp over options temp"
+file = "dc/L6_bsim4_dc_temp_over_options.cir"
+abs = 1e-8
+rel = 0.0001
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN subthreshold slope"
+file = "tran/L6_bsim4_tran_subthreshold.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 TRAN ADOS BDOS"
+file = "tran/L6_bsim4_tran_ados.cir"
+abs = 1e-9
+rel = 1e-5
+
+[[circuit]]
+name = "[L6] BSIM4 DC EU zero"
+file = "dc/L6_bsim4_dc_eu_zero.cir"
+abs = 1e-8
+rel = 0.0001
+
+[[circuit]]
+name = "[L6] BSIM4 DC EU zero 4.8"
+file = "dc/L6_bsim4_dc_eu_zero_v48.cir"
+abs = 1e-8
+rel = 0.0001
+
+[[circuit]]
+name = "[L6] BSIM4 AC CKAPPAD PBD PBSWD zero"
+file = "ac/L6_bsim4_ac_zero_limits.cir"
+abs = 1e-8
+rel = 0.0001
+
+[[circuit]]
+name = "[L6] BSIM4 AC CKAPPAD PBD PBSWD zero 4.8"
+file = "ac/L6_bsim4_ac_zero_limits_v48.cir"
+abs = 1e-8
+rel = 0.0001

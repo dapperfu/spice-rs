@@ -99,6 +99,7 @@ fn dc_operating_point_with_mode(
     sim.mode = Mode::new(dc_mode | MODEINITJCT);
     match ni_iter(&mut sim, circuit, config, config.dc_max_iter) {
         Ok(_) => return Ok(sim),
+        Err(e) if !e.is_convergence_failure() => return Err(e),
         Err(_) => {} // fall through to gmin stepping
     }
 
@@ -532,13 +533,13 @@ pub fn dc_sweep(
                 },
             };
 
-            if converged.is_err() {
+            if let Err(e) = converged {
                 // Restore original values and return error
                 set_source_dc(circuit, src1_idx, save1);
                 if let (Some(idx), Some(sv)) = (src2_idx, save2) {
                     set_source_dc(circuit, idx, sv);
                 }
-                return Err(SimError::NoConvergence);
+                return Err(e);
             }
 
             // After convergence: set mode to MODEINITPRED (dctrcurv.c:375)
@@ -600,6 +601,7 @@ fn solve_dc_point(
     sim.mode = Mode::new(dc_mode | MODEINITJCT);
     match ni_iter(sim, circuit, config, config.dc_max_iter) {
         Ok(_) => return Ok(()),
+        Err(e) if !e.is_convergence_failure() => return Err(e),
         Err(_) => {}
     }
 

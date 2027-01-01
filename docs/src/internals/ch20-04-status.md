@@ -6,23 +6,23 @@ Summary of spice-rs parity with ngspice as of the latest eval run against `/usr/
 
 | Metric | Count |
 |--------|-------|
-| Total test circuits | 226 |
-| **Passed** | 226 |
+| Total test circuits | 276 |
+| **Passed** | 276 |
 | **Bit-identical** | 33 |
 | **Failed** | 0 |
 | **Errors** | 0 |
 
 Standard tolerance: abs=0.01, rel=0.01 (never loosened to pass a test). L1 circuits use the tighter documented bar.
 
-The reconstructed suite is L1=5, L2=6, L3=10, L4=6, L5=5, L6+=194.
+The reconstructed suite is L1=5, L2=6, L3=10, L4=6, L5=5, L6+=244. The 23 BSIM4 reverse-mode, AC, series-resistance and junction decks use a tighter rel=0.001, and the 14 BSIM4 transient decks use rel=1e-5, and the 13 subthreshold, GISL, ADOS, temperature and explicit-zero decks use rel=0.0001.
 
 ## Bit-identical results
 
-33 of 226 circuits produce results that are bit-for-bit identical to ngspice (zero absolute error on every compared value). Bit-identical is reported; the pass bar is the 0.01/0.01 tolerance.
+33 of 276 circuits produce results that are bit-for-bit identical to ngspice (zero absolute error on every compared value). Bit-identical is reported; the pass bar is the 0.01/0.01 tolerance.
 
 ## Passing but not bit-identical
 
-193 circuits pass (within tolerance) but have nonzero error. Sources of these divergences:
+228 circuits pass (within tolerance) but have nonzero error. Sources of these divergences:
 
 - **Floating-point non-associativity**: Different evaluation order of summations produces different rounding.
 - **Library function differences**: `exp`, `ln`, and `sqrt` may produce different last-bit results between Rust and C libm.
@@ -53,13 +53,13 @@ None in the latest run. The suite includes source-stepping and gmin-stepping cir
 | MOSFET Level 2 | Complete, passing | L6+ |
 | MOSFET Level 3 | Complete, passing | L6+ |
 | BSIM3v3 | Complete, passing | 12 DC + 12 TRAN in L6+ |
-| BSIM4 | Complete, passing | 12 circuits in L6+ |
+| BSIM4 | DC, AC and transient (capMod 2) passing, no L/W/P binning, stress, well proximity, gate tunneling, RDSMOD, RGATEMOD, RBODYMOD or MTRLMOD | 62 circuits in L6+ |
 | BJT (NPN/PNP) | Complete, passing | L3-L6+ |
 | JFET (N/P) | Complete, passing | L3-L6+ |
 | VCVS | Complete, passing | L1, L6+ |
 | VCCS | Complete, passing | L6+ |
-| CCCS | Present in the engine | Not in this 226-circuit suite |
-| CCVS | Present in the engine | Not in this 226-circuit suite |
+| CCCS | Present in the engine | Not in this 276-circuit suite |
+| CCVS | Present in the engine | Not in this 276-circuit suite |
 | Transmission Line | Complete, passing | L6+ |
 
 ## Analysis type coverage
@@ -83,4 +83,4 @@ None in the latest run. The suite includes source-stepping and gmin-stepping cir
 
 ## Next targets
 
-The reconstructed 226-circuit suite currently passes. Further work is outside this restore: additional device coverage, and expanding the suite beyond the documented layers.
+The reconstructed 276-circuit suite currently passes. Further work is outside this restore: additional device coverage, and expanding the suite beyond the documented layers.

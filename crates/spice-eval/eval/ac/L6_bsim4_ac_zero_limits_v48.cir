@@ -1,0 +1,9 @@
+* BSIM4 4.8 with CKAPPAD, PBD and PBSWD at zero, which ngspice raises to its lower limits
+VDD vdd 0 1
+VG g 0 0.5 AC 1
+RG g gi 1k
+RD vdd d 5k
+M1 d gi 0 0 NM W=10u L=0.1u AD=20p AS=20p PD=24u PS=24u
+.model NM NMOS (LEVEL=14 VERSION=4.8 TOXE=3n VTH0=0.4 U0=0.04 CGDL=3e-10 CGSL=3e-10 CKAPPAD=0 PBD=0 PBSWD=0 CJS=2e-3 CJSWS=5e-10)
+.ac dec 5 1meg 10g
+.end

@@ -1,0 +1,10 @@
+* BSIM4 NMOS pass gate, drain below source
+VG g 0 1.2
+VS s 0 0
+R1 d 0 5k
+M1 d g s 0 NM W=1u L=0.1u
+R2 s s2 1k
+M2 s2 g d 0 NM W=1u L=0.1u
+.model NM NMOS (LEVEL=14 VERSION=4.5 TOXE=3n VTH0=0.4 U0=0.04)
+.dc VS 0 1.2 0.01
+.end

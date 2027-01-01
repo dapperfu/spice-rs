@@ -46,6 +46,26 @@ BSIM4 extends BSIM3v3 with 200+ additional parameters for deep sub-micron and na
 | CGIDL   | 0.5  | V      | GIDL reference voltage |
 | EGIDL   | 0.8  | V      | GIDL activation energy |
 
+### Gate-induced source leakage (GISL)
+
+These apply to VERSION 4.6 and later. VERSION 4.0 to 4.5 uses the GIDL values on both sides.
+
+| Parameter | Default | Unit | Description |
+|-----------|---------|------|-------------|
+| AGISL   | AGIDL | A/V  | GISL pre-exponential coefficient |
+| BGISL   | BGIDL | V/m  | GISL exponential coefficient |
+| CGISL   | CGIDL | V    | GISL reference voltage |
+| EGISL   | EGIDL | V    | GISL activation energy |
+
+### Subthreshold slope
+
+| Parameter | Default | Unit | Description |
+|-----------|---------|------|-------------|
+| CDSC    | 2.4e-4 | F/m^2   | Source/drain to channel coupling capacitance |
+| CDSCB   | 0      | F/(V m^2) | Body-bias dependence of CDSC |
+| CDSCD   | 0      | F/(V m^2) | Drain-bias dependence of CDSC |
+| CIT     | 0      | F/m^2   | Interface trap capacitance |
+
 ### Stress effects (STI / LOD)
 
 | Parameter | Default | Unit | Description |
@@ -70,5 +90,9 @@ BSIM4 introduces `CAPMOD=2` (charge-based model) as the default, replacing the o
 
 - BSIM4 model cards from foundries are typically 200-500 lines. Do not hand-edit them.
 - The `VERSION` parameter should match the version used during parameter extraction (4.0 through 4.8).
-- All BSIM3v3 geometry-scaling conventions (`L`, `W`, `P` prefixed variants) are retained.
+- BSIM4 also accepts `L`, `W` and `P` prefixed variants for geometry scaling. spice-rs does not apply them yet, and stops with an error when one is nonzero.
+- `RDSMOD`, `RGATEMOD`, `RBODYMOD`, `IGCMOD`, `IGBMOD`, `MTRLMOD`, and `GIDLMOD` (4.6 and later) must be 0 in spice-rs, and `MOBMOD` must be 0, 1 or 2. Any other value stops with an error.
+- spice-rs does not apply stress or well proximity. It stops with an error when they would change the result: `KU0`, `KVTH0`, `STK2` or `STETA0` on a MOSFET with `SA` and `SB`, and `KVTH0WE`, `K2WE` or `KU0WE` with `WPEMOD=1` on a MOSFET with `SC`, `SCA`, `SCB` or `SCC`.
+- `DELVTO`, `MULU0`, `MULT_I` and `MULT_Q` on the MOSFET line also stop with an error, and so does `TRNQSMOD` in a transient analysis.
+- `RSH` adds source and drain resistance only together with `NRS`, `NRD` or `RGEOMOD`, as in ngspice.
 - spice-rs supports BSIM4 versions 4.0 through 4.8.

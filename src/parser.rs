@@ -163,7 +163,8 @@ enum DeviceSpec {
     Bsim3 { name: String, nd: usize, ng: usize, ns: usize, nb: usize,
             model: crate::device::bsim3::Bsim3Model, w: f64, l: f64, m: f64, model_name: String },
     Bsim4 { name: String, nd: usize, ng: usize, ns: usize, nb: usize,
-            model: crate::device::bsim4::Bsim4Model, w: f64, l: f64, m: f64, model_name: String },
+            model: crate::device::bsim4::Bsim4Model, w: f64, l: f64, m: f64,
+            geometry: crate::device::bsim4::Bsim4Geometry, model_name: String },
     Bjt { name: String, nc: usize, nb: usize, ne: usize, ns: usize,
           model: crate::device::bjt::BjtModel, area: f64, off: bool, model_name: String },
     Jfet { name: String, nd: usize, ng: usize, ns: usize,
@@ -881,10 +882,11 @@ pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
     let mut mos2_models: HashMap<String, crate::device::mosfet2::Mos2Model> = HashMap::new();
     let mut mos3_models: HashMap<String, crate::device::mosfet3::Mos3Model> = HashMap::new();
     let mut bsim3_models: HashMap<String, crate::device::bsim3::Bsim3Model> = HashMap::new();
-    let mut bsim4_models: HashMap<String, crate::device::bsim4::Bsim4Model> = HashMap::new();
+    let mut bsim4_models: HashMap<String, Bsim4Card> = HashMap::new();
     let mut bjt_models: HashMap<String, crate::device::bjt::BjtModel> = HashMap::new();
     let mut jfet_models: HashMap<String, crate::device::jfet::JfetModel> = HashMap::new();
     let mut temp_celsius: Option<f64> = None;
+    let mut opt_temp: Option<f64> = None;
     let mut tnom_celsius: Option<f64> = None;
     let mut ic_nodes: Vec<(String, f64)> = Vec::new();
     let mut nodeset_nodes: Vec<(String, f64)> = Vec::new();
@@ -1111,14 +1113,16 @@ pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
                     temp_celsius = Some(parse_value(parts[1]).unwrap_or(27.0));
                 }
             } else if upper.starts_with(".OPT") {
-                // Parse .OPTIONS key=value pairs
-                for token in line.split_whitespace().skip(1) {
+                // Parse .OPTIONS key=value pairs. ngspice also accepts spaces around "=".
+                let joined = line.split('=').map(str::trim).collect::<Vec<_>>().join("=");
+                for token in joined.split_whitespace().skip(1) {
                     let token_upper = token.to_uppercase();
                     if let Some(eq) = token_upper.find('=') {
                         let key = &token_upper[..eq];
                         let val_str = &token[eq+1..];
                         if let Ok(val) = parse_value(val_str) {
                             match key {
+                                "TEMP" => opt_temp = Some(val),
                                 "TNOM" => tnom_celsius = Some(val),
                                 "ABSTOL" => opt_abstol = Some(val),
                                 "VNTOL" => opt_vntol = Some(val),
@@ -1368,8 +1372,10 @@ pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
                     else if pu.starts_with("M=") { m_val = parse_value(&p[2..]).unwrap_or(m_val); }
                 }
                 // Route to Level 1, 2, 3, BSIM3, or BSIM4 based on which model map contains the name
-                if let Some(model) = bsim4_models.get(&mos_model_name).cloned() {
-                    specs.push(DeviceSpec::Bsim4 { name: name.to_string(), nd, ng, ns, nb, model, w, l, m: m_val, model_name: mos_model_name });
+                if let Some(card) = find_bsim4_card(&bsim4_models, name, &mos_model_name)? {
+                    let model = card.instance_model(name, &mos_model_name, &parts[6..])?;
+                    let geometry = parse_bsim4_geometry(&parts[6..]).map_err(|e| format!("{name}: {e}"))?;
+                    specs.push(DeviceSpec::Bsim4 { name: name.to_string(), nd, ng, ns, nb, model, w, l, m: m_val, geometry, model_name: mos_model_name });
                 } else if let Some(model) = bsim3_models.get(&mos_model_name).cloned() {
                     specs.push(DeviceSpec::Bsim3 { name: name.to_string(), nd, ng, ns, nb, model, w, l, m: m_val, model_name: mos_model_name });
                 } else if let Some(model) = mos3_models.get(&mos_model_name).cloned() {
@@ -1520,6 +1526,15 @@ pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
         }
     }
 
+    // TRNQSMOD acts only in transient, so DC and AC accept it.
+    if matches!(analysis, Some(Analysis::Tran { .. })) {
+        for spec in &specs {
+            if let DeviceSpec::Bsim4 { name, model, .. } = spec && model.trnqs_mod != 0 {
+                return Err(format!("{name}: BSIM4 transient analysis does not support TRNQSMOD={}", model.trnqs_mod));
+            }
+        }
+    }
+
     // Build source name lookup for CKTfndBranch (CCCS/CCVS need to find
     // VSRC/IND branches that may not have been created yet).
     let source_names: HashMap<String, String> = specs.iter()
@@ -1667,13 +1682,11 @@ pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
                 mos.set_internal_nodes(dp, sp);
                 circuit.add_device(Box::new(mos));
             }
-            DeviceSpec::Bsim4 { name, nd, ng, ns, nb, model, w, l, m, .. } => {
-                // Create internal drain/source nodes if parasitic R (b4set.c)
-                let drain_r = model.sheet_resistance;
-                let source_r = model.sheet_resistance;
-                let dp = if drain_r > 0.0 { circuit.node(&format!("{name}#drain")) } else { nd };
-                let sp = if source_r > 0.0 { circuit.node(&format!("{name}#source")) } else { ns };
-                let mut mos = crate::device::bsim4::Bsim4::new(&name, nd, ng, ns, nb, model, w, l, m);
+            DeviceSpec::Bsim4 { name, nd, ng, ns, nb, model, w, l, m, geometry, .. } => {
+                let mut mos = crate::device::bsim4::Bsim4::new(&name, nd, ng, ns, nb, model, w, l, m, geometry);
+                let (drain, source) = mos.needs_internal_nodes();
+                let dp = if drain { circuit.node(&format!("{name}#drain")) } else { nd };
+                let sp = if source { circuit.node(&format!("{name}#source")) } else { ns };
                 mos.set_internal_nodes(dp, sp);
                 circuit.add_device(Box::new(mos));
             }
@@ -1723,7 +1736,8 @@ pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
         circuit,
         analysis,
         title,
-        temp: temp_celsius,
+        // ngspice lets .TEMP win over .OPTIONS TEMP, whichever comes first.
+        temp: temp_celsius.or(opt_temp),
         tnom: tnom_celsius,
         ic_nodes,
         nodeset_nodes,
@@ -1964,7 +1978,7 @@ fn parse_model_line(
     mos2_models: &mut HashMap<String, crate::device::mosfet2::Mos2Model>,
     mos3_models: &mut HashMap<String, crate::device::mosfet3::Mos3Model>,
     bsim3_models: &mut HashMap<String, crate::device::bsim3::Bsim3Model>,
-    bsim4_models: &mut HashMap<String, crate::device::bsim4::Bsim4Model>,
+    bsim4_models: &mut HashMap<String, Bsim4Card>,
     bjt_models: &mut HashMap<String, crate::device::bjt::BjtModel>,
     jfet_models: &mut HashMap<String, crate::device::jfet::JfetModel>,
 ) -> Result<(), String> {
@@ -2369,6 +2383,10 @@ fn parse_model_line(
             } else if level == 14 {
                 // BSIM4 v4.8.3
                 let mut model = crate::device::bsim4::Bsim4Model::default();
+                let mut unsupported_scaling = Vec::new();
+                let mut stress_params = Vec::new();
+                let mut proximity_params = Vec::new();
+                let mut well_proximity = false;
                 model.mos_type = mos_type;
                 for token in params_str.split_whitespace() {
                     if let Some(eq_pos) = token.find('=') {
@@ -2416,6 +2434,7 @@ fn parse_model_line(
                             "A1" => model.a1 = val,
                             "A2" => model.a2 = val,
                             "KETA" => model.keta = val,
+                            "KETAC" => model.ketac = val,
                             "NSUB" => { model.nsub = val; model.nsub_given = true; }
                             "NDEP" => { model.ndep = val; model.ndep_given = true; }
                             "NSD" => model.nsd = val,
@@ -2480,16 +2499,19 @@ fn parse_model_line(
                             "RGATEMOD" => model.rgate_mod = val as i32,
                             "PERMOD" => model.per_mod = val as i32,
                             "GEOMOD" => model.geo_mod = val as i32,
+                            "RGEOMOD" => model.rgeo_mod = val as i32,
                             "TEMPMOD" => model.temp_mod = val as i32,
                             "MTRLMOD" => model.mtrl_mod = val as i32,
                             "IGCMOD" => model.igc_mod = val as i32,
                             "IGBMOD" => model.igb_mod = val as i32,
                             "GIDLMOD" => model.gidl_mod = val as i32,
+                            "CVCHARGEMOD" => model.cv_charge_mod = val as i32,
+                            "ACNQSMOD" => model.ac_nqs_mod = val as i32,
                             "BINUNIT" => model.bin_unit = val as i32,
                             "TNOM" => { model.tnom = val + 273.15; model.tnom_given = true; }
                             "DLC" => { model.dlc = val; model.dlc_given = true; }
-                            "DWC" => model.dwc = val,
-                            "DWJ" => model.dwj = val,
+                            "DWC" => { model.dwc = val; model.dwc_given = true; }
+                            "DWJ" => { model.dwj = val; model.dwj_given = true; }
                             "CF" => { model.cf = val; model.cf_given = true; }
                             "CGSL" => model.cgsl = val,
                             "CGDL" => model.cgdl = val,
@@ -2503,9 +2525,24 @@ fn parse_model_line(
                             "VOFFCVL" => model.voffcvl = val,
                             "ACDE" => model.acde = val,
                             "MOIN" => model.moin = val,
+                            "XPART" => model.xpart = val,
                             "CGDO" => { model.cgdo = val; model.cgdo_given = true; }
                             "CGSO" => { model.cgso = val; model.cgso_given = true; }
                             "CGBO" => { model.cgbo = val; model.cgbo_given = true; }
+                            "CDSC" => model.cdsc = val,
+                            "CDSCB" => model.cdscb = val,
+                            "CDSCD" => model.cdscd = val,
+                            "CIT" => model.cit = val,
+                            "AGISL" => model.agisl = val,
+                            "BGISL" => model.bgisl = val,
+                            "CGISL" => model.cgisl = val,
+                            "EGISL" => model.egisl = val,
+                            "VFBSDOFF" => model.vfbsdoff = val,
+                            "TVFBSDOFF" => model.tvfbsdoff = val,
+                            "ADOS" => model.ados = val,
+                            "BDOS" => model.bdos = val,
+                            "TRNQSMOD" => model.trnqs_mod = val as i32,
+                            "WPEMOD" => well_proximity = val as i32 != 0,
                             "XL" => model.xl = val,
                             "XW" => model.xw = val,
                             "LINT" => model.lint = val,
@@ -2559,23 +2596,55 @@ fn parse_model_line(
                             "NGCON" => model.ngcon = val,
                             "JS" | "JSS" => model.sjct_sat_cur_density = val,
                             "JSD" => model.djct_sat_cur_density = val,
+                            "JSWS" => model.ssidewall_sat_cur_density = val,
+                            "JSWD" => model.dsidewall_sat_cur_density = val,
+                            "JSWGS" => model.sgate_sidewall_sat_cur_density = val,
+                            "JSWGD" => model.dgate_sidewall_sat_cur_density = val,
+                            "XTIS" => model.sjct_temp_exponent = val,
+                            "XTID" => model.djct_temp_exponent = val,
+                            "JTWEFF" => model.jtweff = val,
                             "PBS" => model.sbulk_jct_potential = val,
                             "PBD" => model.dbulk_jct_potential = val,
                             "PBSWS" => model.ssidewall_jct_potential = val,
                             "PBSWD" => model.dsidewall_jct_potential = val,
+                            "PBSWGS" => model.sgate_sidewall_jct_potential = val,
+                            "PBSWGD" => model.dgate_sidewall_jct_potential = val,
+                            "CJSWS" => model.sunit_length_sidewall_jct_cap = val,
+                            "CJSWD" => model.dunit_length_sidewall_jct_cap = val,
+                            "CJSWGS" => model.sunit_length_gate_sidewall_jct_cap = val,
+                            "CJSWGD" => model.dunit_length_gate_sidewall_jct_cap = val,
+                            "MJSWS" => model.sbulk_jct_side_grading_coeff = val,
+                            "MJSWD" => model.dbulk_jct_side_grading_coeff = val,
+                            "MJSWGS" => model.sbulk_jct_gate_side_grading_coeff = val,
+                            "MJSWGD" => model.dbulk_jct_gate_side_grading_coeff = val,
                             "CJS" => model.sunit_area_jct_cap = val,
                             "CJD" => model.dunit_area_jct_cap = val,
                             "MJS" => model.sbulk_jct_bot_grading_coeff = val,
                             "MJD" => model.dbulk_jct_bot_grading_coeff = val,
                             "NJS" => model.sjct_emission_coeff = val,
                             "NJD" => model.djct_emission_coeff = val,
-                            "LEVEL" | "VERSION" => {} // already handled
-                            _ => {} // ignore unknown params
+                            // VERSION=4.5 means 4.5.0. ngspice runs 4.0 to 4.5 in bsim4v5.
+                            "VERSION" => model.version_45 = val < 4.6,
+                            "LEVEL" => {} // already handled
+                            _ => {
+                                if let Some(param) = model.tunneling_param(&key) {
+                                    *param = val;
+                                } else if val == 0.0 {
+                                    // Zero switches every parameter below off.
+                                } else if crate::device::bsim4::is_size_scaling_param(&key) {
+                                    unsupported_scaling.push(key);
+                                } else if crate::device::bsim4::is_stress_param(&key) {
+                                    stress_params.push(key);
+                                } else if crate::device::bsim4::is_well_proximity_param(&key) {
+                                    proximity_params.push(key);
+                                }
+                            }
                         }
                     }
                 }
                 model.apply_defaults();
-                bsim4_models.insert(model_name, model);
+                if !well_proximity { proximity_params.clear(); }
+                bsim4_models.insert(model_name, Bsim4Card { model, unsupported_scaling, stress_params, proximity_params });
             } else {
                 // Level 1 (Shichman-Hodges) model
                 let mut model = crate::device::mosfet1::Mos1Model::default();
@@ -2748,6 +2817,140 @@ fn parse_model_line(
 }
 
 const EPSOX: f64 = 3.9 * 8.854214871e-12;
+
+/// A BSIM4 model card, with the names of the nonzero parameters that the model does not apply.
+struct Bsim4Card {
+    model: crate::device::bsim4::Bsim4Model,
+    unsupported_scaling: Vec<String>,
+    /// Act only on a MOSFET that gives its distance to the diffusion edge (SA, SB, SD).
+    stress_params: Vec<String>,
+    /// Act only on a MOSFET that gives its distance to the well edge (SC, SCA, SCB, SCC). Empty with WPEMOD=0.
+    proximity_params: Vec<String>,
+}
+
+/// Instance values of a BSIM4 MOSFET whose effect is not ported.
+#[derive(Default)]
+struct Bsim4LayoutEffects {
+    sa: f64,
+    sb: f64,
+    sd: f64,
+    sc: f64,
+    /// SCA, SCB and SCC. Any of them given replaces the values that ngspice derives from SC.
+    well_integrals: [Option<f64>; 3],
+}
+
+impl Bsim4LayoutEffects {
+    /// Reference: b4temp.c, "stress effect". With several fingers ngspice also needs SD.
+    fn has_stress(&self, fingers: f64) -> bool {
+        self.sa > 0.0 && self.sb > 0.0 && (fingers == 1.0 || self.sd > 0.0)
+    }
+
+    /// Reference: b4temp.c, "Well Proximity Effect". Negative values count as zero there.
+    fn has_well_proximity(&self) -> bool {
+        if self.well_integrals.iter().any(Option::is_some) {
+            self.well_integrals.iter().flatten().any(|value| *value > 0.0)
+        } else {
+            self.sc > 0.0
+        }
+    }
+}
+
+impl Bsim4Card {
+    /// Purpose: Return the model for one MOSFET, or an error that names every option it would ignore.
+    /// Rationale: The check is made per MOSFET, so an unused card in a library does not stop the run.
+    /// Assumptions: RBODYMOD, RGATEMOD, ACNQSMOD and TRNQSMOD on the MOSFET line replace the value on the card.
+    fn instance_model(&self, device: &str, model_name: &str, tokens: &[&str]) -> Result<crate::device::bsim4::Bsim4Model, String> {
+        let mut model = self.model.clone();
+        let mut layout = Bsim4LayoutEffects::default();
+        let mut fingers = 1.0;
+        let mut variations = Vec::new();
+        for token in tokens {
+            let Some((key, text)) = token.split_once('=') else { continue };
+            let key = key.to_uppercase();
+            let real = || parse_value(text).map_err(|e| format!("{device}: {key}: {e}"));
+            match key.as_str() {
+                "RBODYMOD" => model.rbody_mod = real()? as i32,
+                "RGATEMOD" => model.rgate_mod = real()? as i32,
+                "ACNQSMOD" => model.ac_nqs_mod = real()? as i32,
+                "TRNQSMOD" => model.trnqs_mod = real()? as i32,
+                "NF" => fingers = real()?,
+                "SA" => layout.sa = real()?,
+                "SB" => layout.sb = real()?,
+                "SD" => layout.sd = real()?,
+                "SC" => layout.sc = real()?,
+                "SCA" => layout.well_integrals[0] = Some(real()?),
+                "SCB" => layout.well_integrals[1] = Some(real()?),
+                "SCC" => layout.well_integrals[2] = Some(real()?),
+                "DELVTO" | "DELVT0" if real()? != 0.0 => variations.push(format!("{key}={text}")),
+                "MULU0" | "MULT_I" | "MULT_Q" if real()? != 1.0 => variations.push(format!("{key}={text}")),
+                _ => {}
+            }
+        }
+        if model.u0 <= 0.0 {
+            return Err(format!("{device}: BSIM4 model {model_name}: U0={} must be positive", model.u0));
+        }
+        let mut unsupported = crate::device::bsim4::unsupported_options(&model);
+        unsupported.extend(variations);
+        if !self.unsupported_scaling.is_empty() {
+            unsupported.push(format!("L/W/P size scaling ({})", self.unsupported_scaling.join(", ")));
+        }
+        if !self.stress_params.is_empty() && layout.has_stress(fingers) {
+            unsupported.push(format!("stress from SA and SB ({})", self.stress_params.join(", ")));
+        }
+        if !self.proximity_params.is_empty() && layout.has_well_proximity() {
+            unsupported.push(format!("well proximity ({})", self.proximity_params.join(", ")));
+        }
+        if unsupported.is_empty() {
+            Ok(model)
+        } else {
+            Err(format!("{device}: BSIM4 model {model_name} uses options that are not supported: {}", unsupported.join(", ")))
+        }
+    }
+}
+
+/// Purpose: Find the BSIM4 card for a MOSFET.
+/// Rationale: A name that exists only as bins (NCH.1, NCH.2) would otherwise fall through to a default level 1 model.
+fn find_bsim4_card<'a>(cards: &'a HashMap<String, Bsim4Card>, device: &str, model_name: &str) -> Result<Option<&'a Bsim4Card>, String> {
+    let card = cards.get(model_name);
+    let is_bin = |name: &String| name.strip_prefix(model_name)
+        .and_then(|rest| rest.strip_prefix('.'))
+        .is_some_and(|bin| !bin.is_empty() && bin.bytes().all(|b| b.is_ascii_digit()));
+    if card.is_none() && cards.keys().any(is_bin) {
+        return Err(format!("{device}: BSIM4 model {model_name} is split into L/W bins, and bin selection is not supported"));
+    }
+    Ok(card)
+}
+
+/// Purpose: Read the junction and series-resistance parameters of a BSIM4 MOSFET line.
+/// Rationale: A value that cannot be read is an error, because falling back to the default would change the junctions without a warning.
+/// Reference: ngspice/src/spicelib/devices/bsim4/b4par.c
+fn parse_bsim4_geometry(tokens: &[&str]) -> Result<crate::device::bsim4::Bsim4Geometry, String> {
+    let mut g = crate::device::bsim4::Bsim4Geometry::default();
+    for token in tokens {
+        let Some((key, text)) = token.split_once('=') else { continue };
+        let key = key.to_uppercase();
+        let real = || parse_value(text).map_err(|e| format!("{key}: {e}"));
+        match key.as_str() {
+            "NF" => {
+                g.fingers = real()?;
+                if g.fingers < 1.0 {
+                    return Err(format!("NF={text} must be at least 1"));
+                }
+            }
+            "AS" => g.source_area = Some(real()?),
+            "AD" => g.drain_area = Some(real()?),
+            "PS" => g.source_perimeter = Some(real()?),
+            "PD" => g.drain_perimeter = Some(real()?),
+            "NRS" => g.source_squares = Some(real()?),
+            "NRD" => g.drain_squares = Some(real()?),
+            "MIN" => g.minimize_source = real()? as i32 == 1,
+            "GEOMOD" => g.geo_mod = Some(real()? as i32),
+            "RGEOMOD" => g.rgeo_mod = Some(real()? as i32),
+            _ => {}
+        }
+    }
+    Ok(g)
+}
 
 /// Parse a SPICE numeric value with optional suffix.
 /// Supports: T, G, MEG, k, m, u, n, p, f

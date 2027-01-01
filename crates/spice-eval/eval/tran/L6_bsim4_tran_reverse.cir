@@ -1,0 +1,11 @@
+* BSIM4 4.5 common source inverter, drain and source swapped
+VDD vdd 0 1.2
+VG in 0 PULSE(0 1.2 20p 40p 40p 200p 500p)
+RG in g 1k
+RD vdd d 5k
+RS s 0 200
+RB b 0 2k
+M1 s g d b NM W=2u L=0.1u
+.model NM NMOS (LEVEL=14 VERSION=4.5 TOXE=3n VTH0=0.4 U0=0.04)
+.tran 1p 40p
+.end

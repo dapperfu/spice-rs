@@ -382,6 +382,7 @@ pub fn transient(
                         delta = new_delta;
                     }
                 }
+                Err(e) if !e.is_convergence_failure() => return Err(e),
                 Err(_) => {
                     // Non-convergence: reject (dctran.c:850-867)
                     time -= delta;
