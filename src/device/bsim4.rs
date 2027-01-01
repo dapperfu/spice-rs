@@ -2309,6 +2309,21 @@ fn bsim4_load(
         dev.igisl = igisl_f; dev.ggisls = ggisls; dev.ggislg = ggislg; dev.ggislb = ggislb;
     }
 
+    /*
+     * Purpose: Scale the channel, substrate and GIDL/GISL currents from one finger to the whole device.
+     * Rationale: The equations above use the width of a single finger. The junction sizes already cover all fingers.
+     * Reference: ngspice/src/spicelib/devices/bsim4/b4ld.c, line 2922
+     */
+    let cdrain = cdrain * dev.nf;
+    for current_or_conductance in [
+        &mut dev.gds, &mut dev.gm, &mut dev.gmbs,
+        &mut dev.gbbs, &mut dev.gbgs, &mut dev.gbds, &mut dev.csub,
+        &mut dev.igidl, &mut dev.ggidld, &mut dev.ggidlg, &mut dev.ggidlb,
+        &mut dev.igisl, &mut dev.ggisls, &mut dev.ggislg, &mut dev.ggislb,
+    ] {
+        *current_or_conductance *= dev.nf;
+    }
+
     dev.cd = cdrain;
 
     /*
