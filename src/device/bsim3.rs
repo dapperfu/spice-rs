@@ -3,6 +3,8 @@
 //! LEVEL=8 or LEVEL=49 with VERSION=3.3.
 //! Uses ngspice's hardcoded constants (EPSOX=3.453133e-11, EPSSI=1.03594e-10, etc.)
 
+use std::sync::Arc;
+
 use crate::device::Device;
 use crate::error::SimError;
 use crate::mna::MnaSystem;
@@ -547,10 +549,10 @@ pub struct Bsim3 {
     // Internal nodes
     dp_node: usize, sp_node: usize,
     // Model
-    model: Bsim3Model,
+    model: Arc<Bsim3Model>,
     w: f64, l: f64, m: f64,
     // Size-dependent parameters
-    param: Bsim3SizeDepParam,
+    param: Arc<Bsim3SizeDepParam>,
     // Instance variables (from bsim3def.h instance struct)
     inst_vth0: f64, inst_vfb: f64, inst_vfbzb: f64,
     inst_u0temp: f64, inst_tconst: f64,
@@ -615,8 +617,8 @@ impl Bsim3 {
             name: name.to_string(),
             d_node: d, g_node: g, s_node: s, b_node: b,
             dp_node: d, sp_node: s,
-            model, w, l, m,
-            param: Bsim3SizeDepParam::default(),
+            model: Arc::new(model), w, l, m,
+            param: Arc::default(),
             inst_vth0: 0.0, inst_vfb: 0.0, inst_vfbzb: 0.0,
             inst_u0temp: 0.0, inst_tconst: 0.0,
             drain_conductance: 0.0, source_conductance: 0.0,
@@ -679,7 +681,7 @@ impl Bsim3 {
 // Temperature processing — port of b3temp.c
 // ========================================================================
 fn bsim3_temperature(dev: &mut Bsim3, temp: f64, tnom_global: f64) {
-    let model = &mut dev.model;
+    let model = Arc::make_mut(&mut dev.model);
     let tnom = if model.tnom_given { model.tnom } else { tnom_global };
     model.tnom = tnom;
 
@@ -738,7 +740,7 @@ fn bsim3_temperature(dev: &mut Bsim3, temp: f64, tnom_global: f64) {
     if model.phi_bswg <= 0.01 { model.phi_bswg = 0.01; }
 
     // Size-dependent parameter binning
-    let p = &mut dev.param;
+    let p = Arc::make_mut(&mut dev.param);
     let ldrn = dev.l;
     let wdrn = dev.w;
 
@@ -1024,6 +1026,17 @@ impl Device for Bsim3 {
     fn as_any_mut(&mut self) -> &mut dyn std::any::Any { self }
     fn name(&self) -> &str { &self.name }
 
+    fn set_time_step(&mut self, step: &crate::device::TimeStep) {
+        self.ag = step.ag;
+        self.order = step.order;
+        self.delta = step.delta;
+        self.delta_old1 = step.delta_old1;
+    }
+
+    fn truncation_states(&self) -> Vec<usize> {
+        self.qcap_offsets().to_vec()
+    }
+
     fn setic(&mut self, rhs: &[f64]) {
         if !self.ic_vbs_given { self.ic_vbs = rhs[self.b_node] - rhs[self.s_node]; }
         if !self.ic_vds_given { self.ic_vds = rhs[self.d_node] - rhs[self.s_node]; }
@@ -1115,9 +1128,13 @@ fn bsim3_load(
     gmin: f64,
     noncon: &mut bool,
 ) -> Result<(), SimError> {
-    // Clone model/param to avoid borrow conflicts (bsim3_ids needs &mut dev)
-    let model = dev.model.clone();
-    let p = dev.param.clone();
+    /*
+     * Purpose: Read the model and size parameters while `dev` is borrowed mutably.
+     * Rationale: Copying the two structs moved about 3 KB per transistor per Newton iteration. Sharing them costs a reference count.
+     * Reference: plans/20261231_185018_ngspice-benchmarks-and-acceleration.md
+     */
+    let model = Arc::clone(&dev.model);
+    let p = Arc::clone(&dev.param);
     let base = dev.state_offset;
     let mos_type = model.mos_type as f64;
 

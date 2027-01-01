@@ -246,6 +246,17 @@ impl Device for Mosfet1 {
     fn as_any_mut(&mut self) -> &mut dyn std::any::Any { self }
     fn name(&self) -> &str { &self.name }
 
+    fn set_time_step(&mut self, step: &crate::device::TimeStep) {
+        self.ag = step.ag;
+        self.order = step.order;
+        self.delta = step.delta;
+        self.delta_old1 = step.delta_old1;
+    }
+
+    fn truncation_states(&self) -> Vec<usize> {
+        self.qcap_offsets().to_vec()
+    }
+
     /// MOS1getic (mos1ic.c): propagate .IC node voltages to device ICs.
     /// Uses EXTERNAL nodes (dNode, gNode, sNode, bNode) not internal (dNodePrime, sNodePrime).
     fn setic(&mut self, rhs: &[f64]) {

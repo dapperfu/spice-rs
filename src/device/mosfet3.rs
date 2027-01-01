@@ -296,6 +296,17 @@ impl Device for Mosfet3 {
     fn as_any_mut(&mut self) -> &mut dyn std::any::Any { self }
     fn name(&self) -> &str { &self.name }
 
+    fn set_time_step(&mut self, step: &crate::device::TimeStep) {
+        self.ag = step.ag;
+        self.order = step.order;
+        self.delta = step.delta;
+        self.delta_old1 = step.delta_old1;
+    }
+
+    fn truncation_states(&self) -> Vec<usize> {
+        self.qcap_offsets().to_vec()
+    }
+
     fn setic(&mut self, rhs: &[f64]) {
         if !self.ic_vbs_given { self.ic_vbs = rhs[self.b_node] - rhs[self.s_node]; }
         if !self.ic_vds_given { self.ic_vds = rhs[self.d_node] - rhs[self.s_node]; }

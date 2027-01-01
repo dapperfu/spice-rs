@@ -2,10 +2,12 @@ use crate::analysis::dc::{dc_operating_point_tran, dc_operating_point_uic};
 use crate::breakpoint::Breakpoints;
 use crate::circuit::Circuit;
 use crate::config::SimConfig;
+use crate::device::TimeStep;
 use crate::error::SimError;
 use crate::integration::{ckt_terr, ni_com_cof};
 use crate::mode::*;
 use crate::solver::ni_iter;
+use crate::state::StateVectors;
 
 /// Transient analysis result — time-series of node voltages.
 #[derive(Debug)]
@@ -153,7 +155,6 @@ pub fn transient(
     let mut delta = f64::min(final_time / 100.0, step) / 10.0;
     let mut delta_old = [max_step; 7]; // dctran.c:318-320
     let mut order: usize = 1; // dctran.c:317
-    let mut ag = [0.0f64; 7]; // dctran.c:349
     let mut time = 0.0;
     let mut save_delta = final_time / 50.0;
     let mut first_time = true;
@@ -177,8 +178,13 @@ pub fn transient(
         breakpoints.set(step, 0.0);
     }
 
-    // Set integration params on devices
-    set_device_integration(circuit, &ag, order, time, step, final_time, delta, &delta_old);
+    let sources: Vec<usize> = (0..circuit.devices.len())
+        .filter(|&i| {
+            let device = circuit.devices[i].as_any();
+            device.is::<crate::device::vsource::VoltageSource>() || device.is::<crate::device::isource::CurrentSource>()
+        })
+        .collect();
+    let truncation_states: Vec<usize> = circuit.devices.iter().flat_map(|d| d.truncation_states()).collect();
 
     // 3. Main transient loop
     loop {
@@ -191,7 +197,7 @@ pub fn transient(
         }
 
         // Register source breakpoints (vsrcacct.c — PULSE/PWL edge registration)
-        register_source_breakpoints(circuit, time, step, final_time, min_break, &mut breakpoints);
+        register_source_breakpoints(circuit, &sources, time, step, final_time, min_break, &mut breakpoints);
         if trace_bp && result.accepted <= 15 {
             eprintln!("BP_STATE s={} t={:.6e} next_bp={:.6e} bps={:?}", result.accepted, time, breakpoints.next(), &breakpoints);
         }
@@ -258,10 +264,13 @@ pub fn transient(
             delta_old[0] = delta; // dctran.c:775
 
             // Compute integration coefficients (dctran.c:776)
-            ag = ni_com_cof(delta, &delta_old, order, xmu);
+            let ag = ni_com_cof(delta, &delta_old, order, xmu);
 
             // Set integration params on devices
-            set_device_integration(circuit, &ag, order, time, step, final_time, delta, &delta_old);
+            let time_step = TimeStep { ag, order, time, step, final_time, delta, delta_old1: delta_old[1] };
+            for device in &mut circuit.devices {
+                device.set_time_step(&time_step);
+            }
 
             // Set mode for NR
             sim.mode = Mode::new(uic_flag | MODETRAN | if first_time { MODEINITTRAN } else { MODEINITPRED });
@@ -315,7 +324,7 @@ pub fn transient(
                     // ngspice CKTtrunc: timetemp = HUGE; DEVtrunc shrinks it;
                     //   *timeStep = MIN(2 * *timeStep, timetemp)
                     // The MIN(2*delta, ...) is done INSIDE CKTtrunc on line 53.
-                    let mut new_delta = ckt_trunc(circuit, config, order, delta, &delta_old, trtol);
+                    let mut new_delta = ckt_trunc(&circuit.states, &truncation_states, config, order, delta, &delta_old, trtol);
 
                     if config.trace.lte && result.accepted <= 10 {
                         eprintln!("SR_LTE s={} t={:.15e} delta={:.15e} ord={} new_delta={:.15e} ratio={:.15e}",
@@ -329,18 +338,16 @@ pub fn transient(
                             // newdelta = CKTdelta, CKTorder = 2, CKTtrunc(&newdelta)
                             // if newdelta <= 1.05 * CKTdelta → revert to order 1
                             // CKTdelta = newdelta
-                            let newdelta2 = ckt_trunc(circuit, config, 2, delta, &delta_old, trtol);
+                            let newdelta2 = ckt_trunc(&circuit.states, &truncation_states, config, 2, delta, &delta_old, trtol);
                             if config.trace.lte && result.accepted <= 10 {
                                 eprintln!("SR_ORDER_PROMO s={} delta={:.15e} newdelta2={:.15e} test={:.15e}",
                                     result.accepted, delta, newdelta2, 1.05 * delta);
                             }
                             order = 2;
-                            set_device_order(circuit, 2);
                             if newdelta2 <= 1.05 * delta {
                                 order = 1;
                             }
                             new_delta = newdelta2;
-                            set_device_order(circuit, order);
                         }
 
                         delta = new_delta;
@@ -416,13 +423,15 @@ fn almost_equal_ulps(a: f64, b: f64, max_ulps: i64) -> bool {
 /// registers it as a breakpoint so the transient engine hits it exactly.
 fn register_source_breakpoints(
     circuit: &mut Circuit,
+    sources: &[usize],
     time: f64,
     step: f64,
     final_time: f64,
     min_break: f64,
     breakpoints: &mut Breakpoints,
 ) {
-    for device in &mut circuit.devices {
+    for &i in sources {
+        let device = &mut circuit.devices[i];
         if let Some(vs) = downcast_mut::<crate::device::vsource::VoltageSource>(device.as_mut()) {
             // Guard: only register new breakpoint when past the previous one (vsrcacct.c:94)
             if time >= vs.break_time {
@@ -443,178 +452,21 @@ fn register_source_breakpoints(
 
 /// Port of CKTtrunc (ckttrunc.c:20-56).
 ///
-/// Walks all devices, collects per-device LTE timesteps (via ckt_terr/DEVtrunc),
-/// and returns `MIN(2 * timeStep, timetemp)` matching ckttrunc.c:53.
+/// Returns `MIN(2 * timeStep, timetemp)`, where `timetemp` is the smallest LTE
+/// step over the charges in `truncation_states`.
 /// The caller passes `timeStep = CKTdelta` (ngspice dctran.c:962, 991).
 fn ckt_trunc(
-    circuit: &Circuit,
+    states: &StateVectors,
+    truncation_states: &[usize],
     config: &SimConfig,
     order: usize,
     time_step: f64,
     delta_old: &[f64; 7],
     trtol: f64,
 ) -> f64 {
-    let mut timetemp = f64::MAX;
-
-    for device in &circuit.devices {
-        if let Some(cap) = downcast_ref::<crate::device::capacitor::Capacitor>(device.as_ref()) {
-            timetemp = f64::min(timetemp, ckt_terr(&circuit.states, cap.qcap(), order, time_step, delta_old, config, trtol));
-        }
-        if let Some(ind) = downcast_ref::<crate::device::inductor::Inductor>(device.as_ref()) {
-            timetemp = f64::min(timetemp, ckt_terr(&circuit.states, ind.flux_offset(), order, time_step, delta_old, config, trtol));
-        }
-        if let Some(dio) = downcast_ref::<crate::device::diode::Diode>(device.as_ref()) {
-            timetemp = f64::min(timetemp, ckt_terr(&circuit.states, dio.qcap(), order, time_step, delta_old, config, trtol));
-        }
-        if let Some(mos) = downcast_ref::<crate::device::mosfet1::Mosfet1>(device.as_ref()) {
-            for qoff in mos.qcap_offsets() {
-                timetemp = f64::min(timetemp, ckt_terr(&circuit.states, qoff, order, time_step, delta_old, config, trtol));
-            }
-        }
-        if let Some(mos) = downcast_ref::<crate::device::mosfet2::Mosfet2>(device.as_ref()) {
-            for qoff in mos.qcap_offsets() {
-                timetemp = f64::min(timetemp, ckt_terr(&circuit.states, qoff, order, time_step, delta_old, config, trtol));
-            }
-        }
-        if let Some(mos) = downcast_ref::<crate::device::mosfet3::Mosfet3>(device.as_ref()) {
-            for qoff in mos.qcap_offsets() {
-                timetemp = f64::min(timetemp, ckt_terr(&circuit.states, qoff, order, time_step, delta_old, config, trtol));
-            }
-        }
-        if let Some(mos) = downcast_ref::<crate::device::bsim3::Bsim3>(device.as_ref()) {
-            for qoff in mos.qcap_offsets() {
-                timetemp = f64::min(timetemp, ckt_terr(&circuit.states, qoff, order, time_step, delta_old, config, trtol));
-            }
-        }
-        if let Some(bjt) = downcast_ref::<crate::device::bjt::Bjt>(device.as_ref()) {
-            for qoff in bjt.qcap_offsets() {
-                timetemp = f64::min(timetemp, ckt_terr(&circuit.states, qoff, order, time_step, delta_old, config, trtol));
-            }
-        }
-        if let Some(jfet) = downcast_ref::<crate::device::jfet::Jfet>(device.as_ref()) {
-            for qoff in jfet.qcap_offsets() {
-                timetemp = f64::min(timetemp, ckt_terr(&circuit.states, qoff, order, time_step, delta_old, config, trtol));
-            }
-        }
-    }
-
-    // *timeStep = MIN(2 * *timeStep, timetemp) — ckttrunc.c:53
-    f64::min(2.0 * time_step, timetemp)
-}
-
-/// Helper: try to downcast a Device trait object.
-fn downcast_ref<T: 'static>(device: &dyn crate::device::Device) -> Option<&T> {
-    device.as_any().downcast_ref::<T>()
-}
-
-/// Set integration parameters (ag, order, time) on all devices that need them.
-fn set_device_integration(
-    circuit: &mut Circuit,
-    ag: &[f64; 7],
-    order: usize,
-    time: f64,
-    step: f64,
-    final_time: f64,
-    delta: f64,
-    delta_old: &[f64; 7],
-) {
-    for device in &mut circuit.devices {
-        if let Some(cap) = downcast_mut::<crate::device::capacitor::Capacitor>(device.as_mut()) {
-            cap.ag = *ag;
-            cap.order = order;
-        }
-        if let Some(ind) = downcast_mut::<crate::device::inductor::Inductor>(device.as_mut()) {
-            ind.ag = *ag;
-            ind.order = order;
-        }
-        if let Some(mut_ind) = downcast_mut::<crate::device::mutual_inductor::MutualInductor>(device.as_mut()) {
-            mut_ind.ag = *ag;
-        }
-        if let Some(vs) = downcast_mut::<crate::device::vsource::VoltageSource>(device.as_mut()) {
-            vs.time = time;
-            vs.step = step;
-            vs.final_time = final_time;
-        }
-        if let Some(is) = downcast_mut::<crate::device::isource::CurrentSource>(device.as_mut()) {
-            is.time = time;
-            is.step = step;
-            is.final_time = final_time;
-        }
-        if let Some(dio) = downcast_mut::<crate::device::diode::Diode>(device.as_mut()) {
-            dio.ag = *ag;
-            dio.order = order;
-            dio.delta = delta;
-            dio.delta_old1 = delta_old[1];
-        }
-        if let Some(mos) = downcast_mut::<crate::device::mosfet1::Mosfet1>(device.as_mut()) {
-            mos.ag = *ag;
-            mos.order = order;
-            mos.delta = delta;
-            mos.delta_old1 = delta_old[1];
-        }
-        if let Some(mos) = downcast_mut::<crate::device::mosfet2::Mosfet2>(device.as_mut()) {
-            mos.ag = *ag;
-            mos.order = order;
-            mos.delta = delta;
-            mos.delta_old1 = delta_old[1];
-        }
-        if let Some(mos) = downcast_mut::<crate::device::mosfet3::Mosfet3>(device.as_mut()) {
-            mos.ag = *ag;
-            mos.order = order;
-            mos.delta = delta;
-            mos.delta_old1 = delta_old[1];
-        }
-        if let Some(mos) = downcast_mut::<crate::device::bsim3::Bsim3>(device.as_mut()) {
-            mos.ag = *ag;
-            mos.order = order;
-            mos.delta = delta;
-            mos.delta_old1 = delta_old[1];
-        }
-        if let Some(bjt) = downcast_mut::<crate::device::bjt::Bjt>(device.as_mut()) {
-            bjt.ag = *ag;
-            bjt.order = order;
-            bjt.delta = delta;
-            bjt.delta_old1 = delta_old[1];
-        }
-        if let Some(jfet) = downcast_mut::<crate::device::jfet::Jfet>(device.as_mut()) {
-            jfet.ag = *ag;
-            jfet.order = order;
-            jfet.delta = delta;
-            jfet.delta_old1 = delta_old[1];
-        }
-    }
-}
-
-fn set_device_order(circuit: &mut Circuit, order: usize) {
-    for device in &mut circuit.devices {
-        if let Some(cap) = downcast_mut::<crate::device::capacitor::Capacitor>(device.as_mut()) {
-            cap.order = order;
-        }
-        if let Some(ind) = downcast_mut::<crate::device::inductor::Inductor>(device.as_mut()) {
-            ind.order = order;
-        }
-        if let Some(dio) = downcast_mut::<crate::device::diode::Diode>(device.as_mut()) {
-            dio.order = order;
-        }
-        if let Some(mos) = downcast_mut::<crate::device::mosfet1::Mosfet1>(device.as_mut()) {
-            mos.order = order;
-        }
-        if let Some(mos) = downcast_mut::<crate::device::mosfet2::Mosfet2>(device.as_mut()) {
-            mos.order = order;
-        }
-        if let Some(mos) = downcast_mut::<crate::device::mosfet3::Mosfet3>(device.as_mut()) {
-            mos.order = order;
-        }
-        if let Some(mos) = downcast_mut::<crate::device::bsim3::Bsim3>(device.as_mut()) {
-            mos.order = order;
-        }
-        if let Some(bjt) = downcast_mut::<crate::device::bjt::Bjt>(device.as_mut()) {
-            bjt.order = order;
-        }
-        if let Some(jfet) = downcast_mut::<crate::device::jfet::Jfet>(device.as_mut()) {
-            jfet.order = order;
-        }
-    }
+    truncation_states.iter().fold(2.0 * time_step, |smallest, &q| {
+        smallest.min(ckt_terr(states, q, order, time_step, delta_old, config, trtol))
+    })
 }
 
 fn downcast_mut<T: 'static>(device: &mut dyn crate::device::Device) -> Option<&mut T> {
