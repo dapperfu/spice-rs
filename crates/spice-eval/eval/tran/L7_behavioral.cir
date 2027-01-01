@@ -1,0 +1,10 @@
+Behavioral voltage and current sources
+V1 in 0 PULSE(0 3 1u 1u 1u 20u 50u)
+B1 a 0 V=2*tanh(v(in)-1)+min(v(in),0.5)
+R1 a b 1k
+C1 b 0 1n
+B2 0 c I=v(b) > 1 ? 1e-3*(v(b)-1) : 0
+R2 c 0 2k
+C2 c 0 1n
+.tran 0.1u 100u 0 0.2u
+.end
