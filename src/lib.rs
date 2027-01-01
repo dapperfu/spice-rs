@@ -16,6 +16,7 @@ pub mod integration;
 pub mod libm_wrap;
 pub mod mna;
 pub mod mode;
+pub mod netlist;
 pub mod node;
 pub mod parser;
 pub mod runner;
