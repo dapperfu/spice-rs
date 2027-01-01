@@ -1491,3 +1491,57 @@ name = "[L6] BSIM4 AC KETAC"
 file = "ac/L6_bsim4_ac_ketac.cir"
 abs = 1e-8
 rel = 0.001
+
+[[circuit]]
+name = "[L6] BSIM4 DC subthreshold slope"
+file = "dc/L6_bsim4_dc_subthreshold.cir"
+abs = 1e-8
+rel = 0.0001
+
+[[circuit]]
+name = "[L6] BSIM4 DC subthreshold slope 4.8"
+file = "dc/L6_bsim4_dc_subthreshold_v48.cir"
+abs = 1e-8
+rel = 0.0001
+
+[[circuit]]
+name = "[L6] BSIM4 DC CDSC zero"
+file = "dc/L6_bsim4_dc_cdsc_zero.cir"
+abs = 1e-8
+rel = 0.0001
+
+[[circuit]]
+name = "[L6] BSIM4 DC GISL"
+file = "dc/L6_bsim4_dc_gisl.cir"
+abs = 1e-8
+rel = 0.0001
+
+[[circuit]]
+name = "[L6] BSIM4 DC AGISL zero"
+file = "dc/L6_bsim4_dc_gisl_zero.cir"
+abs = 1e-8
+rel = 0.0001
+
+[[circuit]]
+name = "[L6] BSIM4 DC GISL 4.5"
+file = "dc/L6_bsim4_dc_gisl_v45.cir"
+abs = 1e-8
+rel = 0.0001
+
+[[circuit]]
+name = "[L6] BSIM4 DC ADOS BDOS"
+file = "dc/L6_bsim4_dc_ados.cir"
+abs = 1e-8
+rel = 0.0001
+
+[[circuit]]
+name = "[L6] BSIM4 DC options temp"
+file = "dc/L6_bsim4_dc_options_temp.cir"
+abs = 1e-8
+rel = 0.0001
+
+[[circuit]]
+name = "[L6] BSIM4 DC temp over options temp"
+file = "dc/L6_bsim4_dc_temp_over_options.cir"
+abs = 1e-8
+rel = 0.0001

@@ -1,0 +1,10 @@
+* BSIM4 4.5 subthreshold slope from CDSC, CDSCB, CDSCD and CIT
+VDD vdd 0 1.2
+VG g 0 0
+VB b 0 -0.5
+RD vdd d 200k
+M1 d g 0 b NM W=2u L=0.1u
+.model NM NMOS (LEVEL=14 VERSION=4.5 TOXE=3n VTH0=0.4 U0=0.04 DVT1=0.2 DVT0=0.5
++ CDSC=3e-3 CDSCB=-2e-3 CDSCD=2e-3 CIT=2e-3)
+.dc VG 0 0.4 0.02
+.end

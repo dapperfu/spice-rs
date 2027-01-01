@@ -1,0 +1,9 @@
+* BSIM4 with AGISL=0, which switches GISL off instead of copying AGIDL
+VDD vdd 0 0
+VG g 0 -0.5
+RD vdd d 1meg
+RS vdd s 1meg
+M1 d g s 0 NM W=10u L=0.1u
+.model NM NMOS (LEVEL=14 VERSION=4.8 TOXE=3n VTH0=0.4 U0=0.04 AGIDL=8e-8 BGIDL=1.3e9 CGIDL=0.5 EGIDL=0.4 AGISL=0)
+.dc VDD 0 2 0.05
+.end
