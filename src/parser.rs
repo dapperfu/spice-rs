@@ -886,6 +886,7 @@ pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
     let mut bjt_models: HashMap<String, crate::device::bjt::BjtModel> = HashMap::new();
     let mut jfet_models: HashMap<String, crate::device::jfet::JfetModel> = HashMap::new();
     let mut temp_celsius: Option<f64> = None;
+    let mut opt_temp: Option<f64> = None;
     let mut tnom_celsius: Option<f64> = None;
     let mut ic_nodes: Vec<(String, f64)> = Vec::new();
     let mut nodeset_nodes: Vec<(String, f64)> = Vec::new();
@@ -1112,14 +1113,16 @@ pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
                     temp_celsius = Some(parse_value(parts[1]).unwrap_or(27.0));
                 }
             } else if upper.starts_with(".OPT") {
-                // Parse .OPTIONS key=value pairs
-                for token in line.split_whitespace().skip(1) {
+                // Parse .OPTIONS key=value pairs. ngspice also accepts spaces around "=".
+                let joined = line.split('=').map(str::trim).collect::<Vec<_>>().join("=");
+                for token in joined.split_whitespace().skip(1) {
                     let token_upper = token.to_uppercase();
                     if let Some(eq) = token_upper.find('=') {
                         let key = &token_upper[..eq];
                         let val_str = &token[eq+1..];
                         if let Ok(val) = parse_value(val_str) {
                             match key {
+                                "TEMP" => opt_temp = Some(val),
                                 "TNOM" => tnom_celsius = Some(val),
                                 "ABSTOL" => opt_abstol = Some(val),
                                 "VNTOL" => opt_vntol = Some(val),
@@ -1724,7 +1727,8 @@ pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
         circuit,
         analysis,
         title,
-        temp: temp_celsius,
+        // ngspice lets .TEMP win over .OPTIONS TEMP, whichever comes first.
+        temp: temp_celsius.or(opt_temp),
         tnom: tnom_celsius,
         ic_nodes,
         nodeset_nodes,
