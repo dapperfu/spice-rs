@@ -4,7 +4,7 @@ use crate::circuit::Circuit;
 use crate::config::SimConfig;
 use crate::device::TimeStep;
 use crate::error::SimError;
-use crate::integration::{ckt_terr, ni_com_cof};
+use crate::integration::{ni_com_cof, smallest_truncation_step};
 use crate::mode::*;
 use crate::solver::ni_iter;
 use crate::state::StateVectors;
@@ -464,9 +464,9 @@ fn ckt_trunc(
     delta_old: &[f64; 7],
     trtol: f64,
 ) -> f64 {
-    truncation_states.iter().fold(2.0 * time_step, |smallest, &q| {
-        smallest.min(ckt_terr(states, q, order, time_step, delta_old, config, trtol))
-    })
+    (2.0 * time_step).min(smallest_truncation_step(
+        states, truncation_states, order, time_step, delta_old, config, trtol,
+    ))
 }
 
 fn downcast_mut<T: 'static>(device: &mut dyn crate::device::Device) -> Option<&mut T> {
