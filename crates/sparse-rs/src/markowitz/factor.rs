@@ -1,6 +1,7 @@
 //! Sparse 1.3 factorization: order-and-factor and numeric refactor.
 
 use super::matrix::{MarkowitzMatrix, NONE};
+use super::plan::FactorPlan;
 use super::FactorError;
 
 fn cmplx_reciprocal(re: f64, im: f64) -> (f64, f64) {
@@ -23,6 +24,7 @@ impl MarkowitzMatrix {
     pub(crate) fn order_and_factor(&mut self, complex: bool) -> Result<(), FactorError> {
         self.complex = complex;
         self.error_singular = false;
+        self.factors_in_plan = false;
         let size = self.size;
         if size == 0 {
             self.factored = true;
@@ -72,6 +74,7 @@ impl MarkowitzMatrix {
             self.link_rows();
         }
         self.ensure_internal_vectors();
+        self.plan = None;
         self.count_markowitz(step);
         self.markowitz_products(step);
 
@@ -119,136 +122,16 @@ impl MarkowitzMatrix {
             self.factored = true;
             return Ok(());
         }
-        if complex {
-            self.factor_complex()
-        } else {
-            self.factor_real()
-        }
-    }
-
-    fn factor_real(&mut self) -> Result<(), FactorError> {
-        let size = self.size;
-        let d1 = self.diag[1];
-        if d1 == NONE || self.elements[d1 as usize].real == 0.0 {
-            self.error_singular = true;
-            return Err(FactorError::ZeroDiagonal);
-        }
-        self.elements[d1 as usize].real = 1.0 / self.elements[d1 as usize].real;
-
-        for step in 2..=size {
-            let mut dest = vec![0.0; size + 1];
-            let mut p = self.first_in_col[step];
-            while p != NONE {
-                dest[self.elements[p as usize].row as usize] = self.elements[p as usize].real;
-                p = self.elements[p as usize].next_in_col;
-            }
-            let mut p_col = self.first_in_col[step];
-            while p_col != NONE && (self.elements[p_col as usize].row as usize) < step {
-                let row = self.elements[p_col as usize].row as usize;
-                let diag = self.diag[row];
-                dest[row] *= self.elements[diag as usize].real;
-                let mult = dest[row];
-                self.elements[p_col as usize].real = mult;
-                let mut p_el = self.elements[diag as usize].next_in_col;
-                while p_el != NONE {
-                    dest[self.elements[p_el as usize].row as usize] -=
-                        mult * self.elements[p_el as usize].real;
-                    p_el = self.elements[p_el as usize].next_in_col;
-                }
-                p_col = self.elements[p_col as usize].next_in_col;
-            }
-            let mut p = self.diag[step];
-            if p == NONE {
-                self.error_singular = true;
-                return Err(FactorError::ZeroDiagonal);
-            }
-            p = self.elements[p as usize].next_in_col;
-            while p != NONE {
-                self.elements[p as usize].real = dest[self.elements[p as usize].row as usize];
-                p = self.elements[p as usize].next_in_col;
-            }
-            if dest[step] == 0.0 {
-                self.error_singular = true;
-                return Err(FactorError::ZeroDiagonal);
-            }
-            let diag = self.diag[step];
-            self.elements[diag as usize].real = 1.0 / dest[step];
-        }
-        self.factored = true;
-        Ok(())
-    }
-
-    fn factor_complex(&mut self) -> Result<(), FactorError> {
-        let size = self.size;
-        let d1 = self.diag[1];
-        if d1 == NONE || self.element_mag(d1) == 0.0 {
-            self.error_singular = true;
-            return Err(FactorError::ZeroDiagonal);
-        }
-        let (re, im) = cmplx_reciprocal(
-            self.elements[d1 as usize].real,
-            self.elements[d1 as usize].imag,
-        );
-        self.elements[d1 as usize].real = re;
-        self.elements[d1 as usize].imag = im;
-
-        for step in 2..=size {
-            let mut dest_re = vec![0.0; size + 1];
-            let mut dest_im = vec![0.0; size + 1];
-            let mut p = self.first_in_col[step];
-            while p != NONE {
-                let row = self.elements[p as usize].row as usize;
-                dest_re[row] = self.elements[p as usize].real;
-                dest_im[row] = self.elements[p as usize].imag;
-                p = self.elements[p as usize].next_in_col;
-            }
-            let mut p_col = self.first_in_col[step];
-            while p_col != NONE && (self.elements[p_col as usize].row as usize) < step {
-                let row = self.elements[p_col as usize].row as usize;
-                let diag = self.diag[row];
-                let (mre, mim) = cmplx_mul(
-                    dest_re[row],
-                    dest_im[row],
-                    self.elements[diag as usize].real,
-                    self.elements[diag as usize].imag,
-                );
-                dest_re[row] = mre;
-                dest_im[row] = mim;
-                self.elements[p_col as usize].real = mre;
-                self.elements[p_col as usize].imag = mim;
-                let mut p_el = self.elements[diag as usize].next_in_col;
-                while p_el != NONE {
-                    let r = self.elements[p_el as usize].row as usize;
-                    dest_re[r] -= mre * self.elements[p_el as usize].real
-                        - mim * self.elements[p_el as usize].imag;
-                    dest_im[r] -= mre * self.elements[p_el as usize].imag
-                        + mim * self.elements[p_el as usize].real;
-                    p_el = self.elements[p_el as usize].next_in_col;
-                }
-                p_col = self.elements[p_col as usize].next_in_col;
-            }
-            let diag = self.diag[step];
-            if diag == NONE {
-                self.error_singular = true;
-                return Err(FactorError::ZeroDiagonal);
-            }
-            let mut p = self.elements[diag as usize].next_in_col;
-            while p != NONE {
-                let row = self.elements[p as usize].row as usize;
-                self.elements[p as usize].real = dest_re[row];
-                self.elements[p as usize].imag = dest_im[row];
-                p = self.elements[p as usize].next_in_col;
-            }
-            if dest_re[step].abs() + dest_im[step].abs() == 0.0 {
-                self.error_singular = true;
-                return Err(FactorError::ZeroDiagonal);
-            }
-            let (re, im) = cmplx_reciprocal(dest_re[step], dest_im[step]);
-            self.elements[diag as usize].real = re;
-            self.elements[diag as usize].imag = im;
-        }
-        self.factored = true;
-        Ok(())
+        let mut plan = match self.plan.take() {
+            Some(plan) => plan,
+            None => FactorPlan::compile(self).ok_or(FactorError::ZeroDiagonal)?,
+        };
+        let outcome = plan.factor(&mut self.elements, complex);
+        self.plan = Some(plan);
+        self.factors_in_plan = outcome.is_ok();
+        self.error_singular = outcome.is_err();
+        self.factored = outcome.is_ok();
+        outcome
     }
 
     fn exchange_rows_and_cols(&mut self, pivot: u32, step: usize) {
@@ -312,9 +195,8 @@ impl MarkowitzMatrix {
             self.elements[p as usize].row = row2 as i32;
             p = self.elements[p as usize].next_in_row;
         }
-        for col in 1..=self.size {
-            self.resort_column(col);
-        }
+        self.resort_columns_crossing(row1);
+        self.resort_columns_crossing(row2);
         if row1 < self.markowitz_row.len() && row2 < self.markowitz_row.len() {
             self.markowitz_row.swap(row1, row2);
         }
@@ -344,9 +226,8 @@ impl MarkowitzMatrix {
             self.elements[p as usize].col = col2 as i32;
             p = self.elements[p as usize].next_in_col;
         }
-        for row in 1..=self.size {
-            self.resort_row(row);
-        }
+        self.resort_rows_crossing(col1);
+        self.resort_rows_crossing(col2);
         if col1 < self.markowitz_col.len() && col2 < self.markowitz_col.len() {
             self.markowitz_col.swap(col1, col2);
         }
@@ -361,32 +242,49 @@ impl MarkowitzMatrix {
         }
     }
 
-    fn resort_column(&mut self, col: usize) {
-        let mut ids = Vec::new();
-        let mut p = self.first_in_col[col];
-        while p != NONE {
-            ids.push(p);
-            p = self.elements[p as usize].next_in_col;
-        }
-        ids.sort_by_key(|&id| self.elements[id as usize].row);
-        self.first_in_col[col] = ids.first().copied().unwrap_or(NONE);
-        for i in 0..ids.len() {
-            self.elements[ids[i] as usize].next_in_col = ids.get(i + 1).copied().unwrap_or(NONE);
-        }
-    }
-
-    fn resort_row(&mut self, row: usize) {
-        let mut ids = Vec::new();
+    /// Purpose: Restore row order in the columns that an exchange disturbed.
+    /// Rationale: Only columns with an entry in an exchanged row can be out of order. Sorting every column on every pivot made ordering quadratic in the matrix size.
+    fn resort_columns_crossing(&mut self, row: usize) {
+        let mut ids = std::mem::take(&mut self.sort_buffer);
         let mut p = self.first_in_row[row];
         while p != NONE {
-            ids.push(p);
+            let col = self.elements[p as usize].col as usize;
+            ids.clear();
+            let mut q = self.first_in_col[col];
+            while q != NONE {
+                ids.push(q);
+                q = self.elements[q as usize].next_in_col;
+            }
+            ids.sort_unstable_by_key(|&id| self.elements[id as usize].row);
+            self.first_in_col[col] = ids[0];
+            for (i, &id) in ids.iter().enumerate() {
+                self.elements[id as usize].next_in_col = ids.get(i + 1).copied().unwrap_or(NONE);
+            }
             p = self.elements[p as usize].next_in_row;
         }
-        ids.sort_by_key(|&id| self.elements[id as usize].col);
-        self.first_in_row[row] = ids.first().copied().unwrap_or(NONE);
-        for i in 0..ids.len() {
-            self.elements[ids[i] as usize].next_in_row = ids.get(i + 1).copied().unwrap_or(NONE);
+        self.sort_buffer = ids;
+    }
+
+    /// Row counterpart of `resort_columns_crossing`.
+    fn resort_rows_crossing(&mut self, col: usize) {
+        let mut ids = std::mem::take(&mut self.sort_buffer);
+        let mut p = self.first_in_col[col];
+        while p != NONE {
+            let row = self.elements[p as usize].row as usize;
+            ids.clear();
+            let mut q = self.first_in_row[row];
+            while q != NONE {
+                ids.push(q);
+                q = self.elements[q as usize].next_in_row;
+            }
+            ids.sort_unstable_by_key(|&id| self.elements[id as usize].col);
+            self.first_in_row[row] = ids[0];
+            for (i, &id) in ids.iter().enumerate() {
+                self.elements[id as usize].next_in_row = ids.get(i + 1).copied().unwrap_or(NONE);
+            }
+            p = self.elements[p as usize].next_in_col;
         }
+        self.sort_buffer = ids;
     }
 
     fn real_row_col_elimination(&mut self, pivot: u32) {
@@ -402,10 +300,11 @@ impl MarkowitzMatrix {
             let upper_val = self.elements[upper as usize].real;
             let upper_col = self.elements[upper as usize].col;
             let mut lower = self.elements[pivot as usize].next_in_col;
+            /* Lower rows ascend, so each search resumes where the last one ended. */
+            let mut sub_prev = NONE;
+            let mut sub = self.first_in_col[upper_col as usize];
             while lower != NONE {
                 let row = self.elements[lower as usize].row;
-                let mut sub_prev = NONE;
-                let mut sub = self.first_in_col[upper_col as usize];
                 while sub != NONE && self.elements[sub as usize].row < row {
                     sub_prev = sub;
                     sub = self.elements[sub as usize].next_in_col;
@@ -445,10 +344,11 @@ impl MarkowitzMatrix {
             self.elements[upper as usize].imag = uim;
             let upper_col = self.elements[upper as usize].col;
             let mut lower = self.elements[pivot as usize].next_in_col;
+            /* Lower rows ascend, so each search resumes where the last one ended. */
+            let mut sub_prev = NONE;
+            let mut sub = self.first_in_col[upper_col as usize];
             while lower != NONE {
                 let row = self.elements[lower as usize].row;
-                let mut sub_prev = NONE;
-                let mut sub = self.first_in_col[upper_col as usize];
                 while sub != NONE && self.elements[sub as usize].row < row {
                     sub_prev = sub;
                     sub = self.elements[sub as usize].next_in_col;
@@ -518,6 +418,7 @@ pub fn order_and_factor_in_place(matrix: &mut MarkowitzMatrix) -> Result<(), Fac
 }
 
 /// Numeric refactor using the existing pivot order.
+/// The factors are kept in flat arrays. Of the linked elements only the diagonal is updated, so solve through this module.
 pub fn refactor_in_place(matrix: &mut MarkowitzMatrix) -> Result<(), FactorError> {
     matrix.factor_numeric(false)
 }

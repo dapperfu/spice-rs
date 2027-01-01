@@ -3,6 +3,7 @@
 pub mod factor;
 pub mod matrix;
 pub mod pivot;
+mod plan;
 pub mod solve;
 
 pub use factor::{
