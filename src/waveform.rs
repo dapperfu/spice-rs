@@ -97,20 +97,17 @@ impl Waveform {
                 // Register next PWL corner point (vsrcacct.c:203-217)
                 // Use atime = time + min_break to skip corners we're already at
                 let atime = time + min_break;
-                for &(corner, _) in pairs {
-                    if corner > atime {
-                        // ngspice vsrcacct.c:207-209:
-                        //   VSRCbreak_time = CKTtime + VSRCcoeffs[i] - time;
-                        // C evaluates left-to-right: (CKTtime + corner) - time.
-                        // With no delay, time == CKTtime, so this is (time + corner) - time.
-                        // This gives a DIFFERENT FP result than time + (corner - time)
-                        // because the intermediate (time + corner) preserves more precision
-                        // when time and corner are of similar magnitude.
-                        let bp = (time + corner) - time;
-                        return Some(bp);
-                    }
-                }
-                None
+                let next = pairs.partition_point(|&(corner, _)| corner <= atime);
+                pairs.get(next).map(|&(corner, _)| {
+                    // ngspice vsrcacct.c:207-209:
+                    //   VSRCbreak_time = CKTtime + VSRCcoeffs[i] - time;
+                    // C evaluates left-to-right: (CKTtime + corner) - time.
+                    // With no delay, time == CKTtime, so this is (time + corner) - time.
+                    // This gives a DIFFERENT FP result than time + (corner - time)
+                    // because the intermediate (time + corner) preserves more precision
+                    // when time and corner are of similar magnitude.
+                    (time + corner) - time
+                })
             }
         }
     }
@@ -202,16 +199,10 @@ fn eval_pwl(pairs: &[(f64, f64)], t: f64) -> f64 {
     if t >= pairs[pairs.len() - 1].0 {
         return pairs[pairs.len() - 1].1;
     }
-    // Linear interpolation between points
-    for i in 1..pairs.len() {
-        if t <= pairs[i].0 {
-            let t0 = pairs[i - 1].0;
-            let v0 = pairs[i - 1].1;
-            let t1 = pairs[i].0;
-            let v1 = pairs[i].1;
-            let frac = (t - t0) / (t1 - t0);
-            return v0 + frac * (v1 - v0);
-        }
-    }
-    pairs[pairs.len() - 1].1
+    // Linear interpolation in the first interval that ends at or after t
+    let i = pairs.partition_point(|&(corner, _)| corner < t);
+    let (t0, v0) = pairs[i - 1];
+    let (t1, v1) = pairs[i];
+    let frac = (t - t0) / (t1 - t0);
+    v0 + frac * (v1 - v0)
 }
