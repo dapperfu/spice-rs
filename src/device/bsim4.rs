@@ -162,7 +162,7 @@ pub struct Bsim4Model {
     // Mode selectors
     pub mob_mod: i32, pub cap_mod: i32, pub dio_mod: i32,
     pub rds_mod: i32, pub rbody_mod: i32, pub rgate_mod: i32,
-    pub per_mod: i32, pub geo_mod: i32,
+    pub per_mod: i32, pub geo_mod: i32, pub rgeo_mod: i32,
     pub mtrl_mod: i32, pub temp_mod: i32, pub bin_unit: i32,
     pub cv_charge_mod: i32, pub ac_nqs_mod: i32,
     /// VERSION 4.0 to 4.5, which ngspice sends to its separate bsim4v5 device.
@@ -406,7 +406,7 @@ impl Default for Bsim4Model {
             &mut m.dbulk_jct_bot_grading_coeff, &mut m.dbulk_jct_side_grading_coeff,
             &mut m.sbulk_jct_gate_side_grading_coeff, &mut m.dbulk_jct_gate_side_grading_coeff,
             &mut m.sgate_sidewall_jct_potential, &mut m.dgate_sidewall_jct_potential,
-            &mut m.ud,
+            &mut m.ud, &mut m.dmci,
         ] {
             *inherited = INHERIT;
         }
@@ -486,7 +486,7 @@ impl Bsim4Model {
         if !self.toxp_given { self.toxp = self.toxe; }
         if !self.toxm_given { self.toxm = self.toxe; }
         if self.ckappad == 0.0 { self.ckappad = self.ckappas; }
-        if self.dmci == 0.0 { self.dmci = self.dmcg; }
+        inherit(&mut self.dmci, self.dmcg);
         if self.ijthdfwd == 0.0 { self.ijthdfwd = self.ijthsfwd; }
         if self.ijthdrev == 0.0 { self.ijthdrev = self.ijthsrev; }
         if self.xjbvd == 0.0 { self.xjbvd = self.xjbvs; }
@@ -544,6 +544,7 @@ pub struct Bsim4 {
     dp: usize, gp: usize, sp: usize, bp: usize,
     pub model: Bsim4Model,
     w: f64, l: f64, m: f64, nf: f64,
+    geometry: Bsim4Geometry,
     pub param: Bsim4SizeDepParam,
     state_offset: usize,
     mode: i32,
@@ -585,12 +586,12 @@ pub struct Bsim4 {
 
 impl Bsim4 {
     pub fn new(name: &str, nd: usize, ng: usize, ns: usize, nb: usize,
-               model: Bsim4Model, w: f64, l: f64, m: f64) -> Self {
+               model: Bsim4Model, w: f64, l: f64, m: f64, geometry: Bsim4Geometry) -> Self {
         Self {
             name: name.to_string(),
             nd, ng, ns, nb,
             dp: nd, gp: ng, sp: ns, bp: nb,
-            model, w, l, m, nf: 1.0,
+            model, w, l, m, nf: geometry.fingers, geometry,
             param: Bsim4SizeDepParam::default(),
             state_offset: 0,
             mode: 1,
@@ -625,6 +626,12 @@ impl Bsim4 {
     pub fn set_internal_nodes(&mut self, dp: usize, sp: usize) {
         self.dp = dp;
         self.sp = sp;
+    }
+
+    /// Whether the (drain, source) terminals need an internal node for series resistance.
+    pub fn needs_internal_nodes(&self) -> (bool, bool) {
+        let needs = |terminal| series_resistance(&self.geometry, &self.model, terminal, self.w) > 0.0;
+        (needs(Terminal::Drain), needs(Terminal::Source))
     }
 }
 
@@ -1019,15 +1026,15 @@ fn bsim4_temperature(dev: &mut Bsim4, temp: f64, tnom_arg: f64) {
         / (model.ngcon * dev.nf * (lnew - model.xgl));
     if dev.grgeltd > 0.0 { dev.grgeltd = 1.0 / dev.grgeltd; }
     else { dev.grgeltd = 1.0e3; }
-    (dev.source_diffusion, dev.drain_diffusion) = diffusion_geometry(
-        dev.nf, model.geo_mod, p.weff_cj,
-        model.dmcg - model.dmcgt, model.dmci, model.dmdg - model.dmcgt);
+    (dev.source_diffusion, dev.drain_diffusion) = effective_diffusion(&dev.geometry, model, p.weff_cj);
     dev.toxp = model.toxp;
     dev.coxp = model.coxp;
-    if model.sheet_resistance > 0.0 {
-        dev.drain_conductance = dev.nf / model.sheet_resistance;
-        dev.source_conductance = dev.nf / model.sheet_resistance;
-    }
+    let series_conductance = |terminal: Terminal| {
+        let r = series_resistance(&dev.geometry, model, terminal, p.weff_cj);
+        if r > 0.0 { 1.0 / r } else { 0.0 }
+    };
+    dev.drain_conductance = series_conductance(Terminal::Drain);
+    dev.source_conductance = series_conductance(Terminal::Source);
     dev.mult_i = dev.m;
     dev.mult_q = dev.m;
 }
@@ -2566,40 +2573,190 @@ struct Diffusion {
     perimeter: f64,
 }
 
+/// Purpose: Hold the layout values of one MOSFET line that set junction size and series resistance.
+/// Rationale: ngspice treats "not given" and zero differently for each of them, so they are options.
+/// Reference: ngspice/src/spicelib/devices/bsim4/b4par.c
+#[derive(Debug, Clone, Copy)]
+pub struct Bsim4Geometry {
+    /// Number of gate fingers (NF).
+    pub fingers: f64,
+    /// MIN=1 puts the drain, not the source, on both ends of an even-finger device.
+    pub minimize_source: bool,
+    /// AS and AD.
+    pub source_area: Option<f64>, pub drain_area: Option<f64>,
+    /// PS and PD.
+    pub source_perimeter: Option<f64>, pub drain_perimeter: Option<f64>,
+    /// NRS and NRD.
+    pub source_squares: Option<f64>, pub drain_squares: Option<f64>,
+    pub geo_mod: Option<i32>, pub rgeo_mod: Option<i32>,
+}
+
+impl Default for Bsim4Geometry {
+    fn default() -> Self {
+        Self {
+            fingers: 1.0, minimize_source: false,
+            source_area: None, drain_area: None,
+            source_perimeter: None, drain_perimeter: None,
+            source_squares: None, drain_squares: None,
+            geo_mod: None, rgeo_mod: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Terminal { Source, Drain }
+
+/// How the diffusion at the end of the finger row is laid out.
+#[derive(Debug, Clone, Copy)]
+enum EndLayout { Isolated, Shared, Merged }
+
+/// Source and drain end layouts for GEOMOD 0 to 8.
+fn end_layouts(geo_mod: i32) -> (EndLayout, EndLayout) {
+    use EndLayout::*;
+    match geo_mod {
+        1 => (Isolated, Shared),
+        2 => (Shared, Isolated),
+        3 => (Shared, Shared),
+        4 => (Isolated, Merged),
+        5 => (Shared, Merged),
+        6 => (Merged, Isolated),
+        7 => (Merged, Shared),
+        8 => (Merged, Merged),
+        _ => (Isolated, Isolated),
+    }
+}
+
+/// End and inner diffusion counts of one terminal. Port of BSIM4NumFingerDiff() in b4geo.c.
+fn diffusion_counts(nf: f64, minimize_source: bool, terminal: Terminal) -> (f64, f64) {
+    if nf as i64 % 2 != 0 {
+        (1.0, (nf - 1.0).max(0.0))
+    } else if minimize_source == (terminal == Terminal::Drain) {
+        (2.0, (nf - 2.0).max(0.0))
+    } else {
+        (0.0, nf)
+    }
+}
+
+/// Contact distances after the DMCGT correction.
+#[derive(Debug, Clone, Copy)]
+struct ContactRules { dmcg: f64, dmci: f64, dmdg: f64 }
+
+impl ContactRules {
+    fn new(m: &Bsim4Model) -> Self {
+        Self { dmcg: m.dmcg - m.dmcgt, dmci: m.dmci, dmdg: m.dmdg - m.dmcgt }
+    }
+}
+
 /// Purpose: Find the source and drain diffusion sizes from GEOMOD and the layout rules.
 /// Rationale: The perimeter is the channel width even when every DMC* rule is zero, so the junction capacitance is never zero by default.
-/// Assumptions: AD, AS, PD and PS are not given, because the parser does not read them for BSIM4. MIN is 0.
-/// Reference: ngspice/src/spicelib/devices/bsim4/b4geo.c, BSIM4PAeffGeo and BSIM4NumFingerDiff
-fn diffusion_geometry(nf: f64, geo_mod: i32, w: f64, dmcg: f64, dmci: f64, dmdg: f64) -> (Diffusion, Diffusion) {
-    let isolated = (2.0 * (dmcg + dmci) + w, (dmcg + dmci) * w);
-    let shared = (2.0 * dmcg, dmcg * w);
-    let merged = (2.0 * dmdg, dmdg * w);
-    let total = |end: (f64, f64), ends: f64, inner: f64| Diffusion {
-        area: (ends * end.1 + inner * shared.1).max(0.0),
-        perimeter: (ends * end.0 + inner * shared.0).max(0.0),
+/// Reference: ngspice/src/spicelib/devices/bsim4/b4geo.c, BSIM4PAeffGeo
+fn layout_diffusion(nf: f64, geo_mod: i32, minimize_source: bool, w: f64, rules: ContactRules) -> (Diffusion, Diffusion) {
+    let ContactRules { dmcg, dmci, dmdg } = rules;
+    let size = |layout: EndLayout| match layout {
+        EndLayout::Isolated => (2.0 * (dmcg + dmci) + w, (dmcg + dmci) * w),
+        EndLayout::Shared => (2.0 * dmcg, dmcg * w),
+        EndLayout::Merged => (2.0 * dmdg, dmdg * w),
+    };
+    let total = |end: EndLayout, (ends, inner): (f64, f64)| {
+        let (end, shared) = (size(end), size(EndLayout::Shared));
+        Diffusion { perimeter: ends * end.0 + inner * shared.0, area: ends * end.1 + inner * shared.1 }
     };
     match geo_mod {
-        9 => return (total(isolated, 1.0, nf - 1.0), total(shared, 0.0, nf)),
-        10 => return (total(shared, 0.0, nf), total(isolated, 1.0, nf - 1.0)),
+        9 => return (total(EndLayout::Isolated, (1.0, nf - 1.0)), total(EndLayout::Shared, (0.0, nf))),
+        10 => return (total(EndLayout::Shared, (0.0, nf)), total(EndLayout::Isolated, (1.0, nf - 1.0))),
         _ => {}
     }
-    let (source_end, drain_end) = match geo_mod {
-        1 => (isolated, shared),
-        2 => (shared, isolated),
-        3 => (shared, shared),
-        4 => (isolated, merged),
-        5 => (shared, merged),
-        6 => (merged, isolated),
-        7 => (merged, shared),
-        8 => (merged, merged),
-        _ => (isolated, isolated),
+    let (source_end, drain_end) = end_layouts(geo_mod);
+    (total(source_end, diffusion_counts(nf, minimize_source, Terminal::Source)),
+     total(drain_end, diffusion_counts(nf, minimize_source, Terminal::Drain)))
+}
+
+/// Purpose: Find the junction sizes, using AD, AS, PD and PS where the MOSFET line gives them.
+/// Rationale: With PERMOD=1 a given perimeter includes the gate edge, which the junction equations count separately.
+/// Constraints: Only ngspice 4.6 and later clamps negative sizes to zero. bsim4v5 keeps them.
+/// Reference: ngspice/src/spicelib/devices/bsim4/b4temp.c, Pseff to Adeff
+fn effective_diffusion(g: &Bsim4Geometry, m: &Bsim4Model, w: f64) -> (Diffusion, Diffusion) {
+    let gate_edge = w * g.fingers;
+    let geo_mod = g.geo_mod.unwrap_or(m.geo_mod);
+    let (source, drain) = layout_diffusion(g.fingers, geo_mod, g.minimize_source, w, ContactRules::new(m));
+    let resolve = |layout: Diffusion, area: Option<f64>, perimeter: Option<f64>| {
+        let perimeter = match perimeter {
+            Some(p) if m.per_mod != 0 && (m.version_45 || p > 0.0) => p - gate_edge,
+            Some(p) => p,
+            None => layout.perimeter,
+        };
+        let area = area.unwrap_or(layout.area);
+        if m.version_45 {
+            Diffusion { area, perimeter }
+        } else {
+            Diffusion { area: area.max(0.0), perimeter: perimeter.max(0.0) }
+        }
     };
-    if nf as i64 % 2 != 0 {
-        let inner = (nf - 1.0).max(0.0);
-        (total(source_end, 1.0, inner), total(drain_end, 1.0, inner))
-    } else {
-        (total(source_end, 2.0, (nf - 2.0).max(0.0)), total(drain_end, 0.0, nf))
+    (resolve(source, g.source_area, g.source_perimeter),
+     resolve(drain, g.drain_area, g.drain_perimeter))
+}
+
+/// Purpose: Find the sheet resistance between a device terminal and its internal node. Zero means no internal node.
+/// Rationale: ngspice adds it only when NRS/NRD is given or RGEOMOD is set, not for RSH alone.
+/// Reference: ngspice/src/spicelib/devices/bsim4/b4set.c, drain and source series resistance
+fn series_resistance(g: &Bsim4Geometry, m: &Bsim4Model, terminal: Terminal, w: f64) -> f64 {
+    if m.sheet_resistance <= 0.0 {
+        return 0.0;
     }
+    let squares = if terminal == Terminal::Source { g.source_squares } else { g.drain_squares };
+    // bsim4v5 has a model-level RGEOMOD and accepts only 0 and 1. Later versions read it from the MOSFET line only.
+    let rgeo_mod = if m.version_45 {
+        let model_value = if m.rgeo_mod == 0 { 0 } else { 1 };
+        g.rgeo_mod.filter(|r| matches!(r, 0 | 1)).unwrap_or(model_value)
+    } else {
+        g.rgeo_mod.unwrap_or(0)
+    };
+    match squares {
+        Some(n) => (m.sheet_resistance * n).max(0.0),
+        None if rgeo_mod > 0 => {
+            let r = contact_resistance(g, m, rgeo_mod, terminal, w);
+            if r > 0.0 { r } else { 0.0 }
+        }
+        None => 0.0,
+    }
+}
+
+/// Resistance of the end and inner diffusions in parallel. Port of BSIM4RdseffGeo() in b4geo.c.
+fn contact_resistance(g: &Bsim4Geometry, m: &Bsim4Model, rgeo_mod: i32, terminal: Terminal, w: f64) -> f64 {
+    let rsh = m.sheet_resistance;
+    let nf = g.fingers;
+    let ContactRules { dmcg, dmci, dmdg } = ContactRules::new(m);
+    let geo_mod = g.geo_mod.unwrap_or(m.geo_mod);
+    let is_source = terminal == Terminal::Source;
+    let wide = |count: f64| if count == 0.0 { 0.0 } else { rsh * dmcg / (w * count) };
+
+    let (end, inner) = if matches!(geo_mod, 9 | 10) {
+        if is_source == (geo_mod == 9) {
+            (0.5 * rsh * dmcg / w, wide(nf - 2.0))
+        } else {
+            (0.0, wide(nf))
+        }
+    } else {
+        let (ends, inners) = diffusion_counts(nf, g.minimize_source, terminal);
+        let (source_end, drain_end) = end_layouts(geo_mod);
+        let (layout, wide_contact, point_contact) = if is_source {
+            (source_end, matches!(rgeo_mod, 1 | 2 | 5), matches!(rgeo_mod, 3 | 4 | 6))
+        } else {
+            (drain_end, matches!(rgeo_mod, 1 | 3 | 7), matches!(rgeo_mod, 2 | 4 | 8))
+        };
+        let end = match layout {
+            // Only GEOMOD 5 and 7 divide a merged end by the end count.
+            EndLayout::Merged if matches!(geo_mod, 5 | 7) => rsh * dmdg / (w * ends),
+            EndLayout::Merged => rsh * dmdg / w,
+            _ if wide_contact => wide(ends),
+            _ if !point_contact || ends == 0.0 => 0.0,
+            EndLayout::Isolated if dmcg + dmci == 0.0 => 0.0,
+            EndLayout::Isolated => rsh * w / (3.0 * ends * (dmcg + dmci)),
+            EndLayout::Shared => rsh * w / (6.0 * ends * dmcg),
+        };
+        (end, wide(inners))
+    };
+    if inner <= 0.0 { end } else if end <= 0.0 { inner } else { inner * end / (inner + end) }
 }
 
 /// Source or drain junction capacitance at junction voltage `v`.
@@ -2610,7 +2767,7 @@ fn junction_cap(junction: &JunctionCap, diffusion: &Diffusion, gate_edge: f64, v
         let zero_bias = part.unit_cap * size;
         let x = v / part.potential;
         if v < 0.0 {
-            zero_bias * (-part.grading * (1.0 - x).ln()).exp()
+            zero_bias.max(0.0) * (-part.grading * (1.0 - x).ln()).exp()
         } else {
             zero_bias * (1.0 + part.grading * x)
         }

@@ -163,7 +163,8 @@ enum DeviceSpec {
     Bsim3 { name: String, nd: usize, ng: usize, ns: usize, nb: usize,
             model: crate::device::bsim3::Bsim3Model, w: f64, l: f64, m: f64, model_name: String },
     Bsim4 { name: String, nd: usize, ng: usize, ns: usize, nb: usize,
-            model: crate::device::bsim4::Bsim4Model, w: f64, l: f64, m: f64, model_name: String },
+            model: crate::device::bsim4::Bsim4Model, w: f64, l: f64, m: f64,
+            geometry: crate::device::bsim4::Bsim4Geometry, model_name: String },
     Bjt { name: String, nc: usize, nb: usize, ne: usize, ns: usize,
           model: crate::device::bjt::BjtModel, area: f64, off: bool, model_name: String },
     Jfet { name: String, nd: usize, ng: usize, ns: usize,
@@ -1369,7 +1370,8 @@ pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
                 }
                 // Route to Level 1, 2, 3, BSIM3, or BSIM4 based on which model map contains the name
                 if let Some(model) = bsim4_models.get(&mos_model_name).cloned() {
-                    specs.push(DeviceSpec::Bsim4 { name: name.to_string(), nd, ng, ns, nb, model, w, l, m: m_val, model_name: mos_model_name });
+                    let geometry = parse_bsim4_geometry(&parts[6..]).map_err(|e| format!("{name}: {e}"))?;
+                    specs.push(DeviceSpec::Bsim4 { name: name.to_string(), nd, ng, ns, nb, model, w, l, m: m_val, geometry, model_name: mos_model_name });
                 } else if let Some(model) = bsim3_models.get(&mos_model_name).cloned() {
                     specs.push(DeviceSpec::Bsim3 { name: name.to_string(), nd, ng, ns, nb, model, w, l, m: m_val, model_name: mos_model_name });
                 } else if let Some(model) = mos3_models.get(&mos_model_name).cloned() {
@@ -1667,13 +1669,11 @@ pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
                 mos.set_internal_nodes(dp, sp);
                 circuit.add_device(Box::new(mos));
             }
-            DeviceSpec::Bsim4 { name, nd, ng, ns, nb, model, w, l, m, .. } => {
-                // Create internal drain/source nodes if parasitic R (b4set.c)
-                let drain_r = model.sheet_resistance;
-                let source_r = model.sheet_resistance;
-                let dp = if drain_r > 0.0 { circuit.node(&format!("{name}#drain")) } else { nd };
-                let sp = if source_r > 0.0 { circuit.node(&format!("{name}#source")) } else { ns };
-                let mut mos = crate::device::bsim4::Bsim4::new(&name, nd, ng, ns, nb, model, w, l, m);
+            DeviceSpec::Bsim4 { name, nd, ng, ns, nb, model, w, l, m, geometry, .. } => {
+                let mut mos = crate::device::bsim4::Bsim4::new(&name, nd, ng, ns, nb, model, w, l, m, geometry);
+                let (drain, source) = mos.needs_internal_nodes();
+                let dp = if drain { circuit.node(&format!("{name}#drain")) } else { nd };
+                let sp = if source { circuit.node(&format!("{name}#source")) } else { ns };
                 mos.set_internal_nodes(dp, sp);
                 circuit.add_device(Box::new(mos));
             }
@@ -2480,6 +2480,7 @@ fn parse_model_line(
                             "RGATEMOD" => model.rgate_mod = val as i32,
                             "PERMOD" => model.per_mod = val as i32,
                             "GEOMOD" => model.geo_mod = val as i32,
+                            "RGEOMOD" => model.rgeo_mod = val as i32,
                             "TEMPMOD" => model.temp_mod = val as i32,
                             "MTRLMOD" => model.mtrl_mod = val as i32,
                             "IGCMOD" => model.igc_mod = val as i32,
@@ -2763,6 +2764,37 @@ fn parse_model_line(
 }
 
 const EPSOX: f64 = 3.9 * 8.854214871e-12;
+
+/// Purpose: Read the junction and series-resistance parameters of a BSIM4 MOSFET line.
+/// Rationale: A value that cannot be read is an error, because falling back to the default would change the junctions without a warning.
+/// Reference: ngspice/src/spicelib/devices/bsim4/b4par.c
+fn parse_bsim4_geometry(tokens: &[&str]) -> Result<crate::device::bsim4::Bsim4Geometry, String> {
+    let mut g = crate::device::bsim4::Bsim4Geometry::default();
+    for token in tokens {
+        let Some((key, text)) = token.split_once('=') else { continue };
+        let key = key.to_uppercase();
+        let real = || parse_value(text).map_err(|e| format!("{key}: {e}"));
+        match key.as_str() {
+            "NF" => {
+                g.fingers = real()?;
+                if g.fingers < 1.0 {
+                    return Err(format!("NF={text} must be at least 1"));
+                }
+            }
+            "AS" => g.source_area = Some(real()?),
+            "AD" => g.drain_area = Some(real()?),
+            "PS" => g.source_perimeter = Some(real()?),
+            "PD" => g.drain_perimeter = Some(real()?),
+            "NRS" => g.source_squares = Some(real()?),
+            "NRD" => g.drain_squares = Some(real()?),
+            "MIN" => g.minimize_source = real()? as i32 == 1,
+            "GEOMOD" => g.geo_mod = Some(real()? as i32),
+            "RGEOMOD" => g.rgeo_mod = Some(real()? as i32),
+            _ => {}
+        }
+    }
+    Ok(g)
+}
 
 /// Parse a SPICE numeric value with optional suffix.
 /// Supports: T, G, MEG, k, m, u, n, p, f
