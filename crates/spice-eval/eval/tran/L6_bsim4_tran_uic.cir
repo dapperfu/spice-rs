@@ -1,0 +1,10 @@
+* BSIM4 drain node released from an initial condition
+VDD vdd 0 1.2
+VG g 0 0
+RD vdd d 5k
+C1 d 0 2f
+M1 d g 0 0 NM W=2u L=0.1u
+.model NM NMOS (LEVEL=14 VERSION=4.5 TOXE=3n VTH0=0.4 U0=0.04)
+.ic v(d)=0.3
+.tran 1p 10p uic
+.end
