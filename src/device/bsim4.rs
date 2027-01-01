@@ -3299,24 +3299,66 @@ fn channel_caps(m: &Bsim4Model, p: &Bsim4SizeDepParam, b: &ChannelBias) -> Chann
     }
 }
 
-/// Purpose: Reject model selectors whose small-signal terms are not ported.
-/// Rationale: The DC load ignores these selectors, so stamping AC anyway would give a wrong response without a warning.
-fn check_ac_support(name: &str, m: &Bsim4Model) -> Result<(), SimError> {
-    let selectors = [
-        ("CAPMOD", m.cap_mod, m.cap_mod == 0 || m.cap_mod == 1),
-        ("CVCHARGEMOD", m.cv_charge_mod, m.cv_charge_mod != 0),
-        ("ACNQSMOD", m.ac_nqs_mod, m.ac_nqs_mod != 0),
+/// Purpose: List the model selectors that change the operating point but are not ported.
+/// Rationale: Running with one of them ignored gives a wrong result that looks normal.
+/// Constraints: bsim4v5 has no GIDLMOD and ignores it, so it is accepted there.
+pub fn unsupported_options(m: &Bsim4Model) -> Vec<String> {
+    [
         ("RDSMOD", m.rds_mod, m.rds_mod != 0),
         ("RGATEMOD", m.rgate_mod, m.rgate_mod != 0),
         ("RBODYMOD", m.rbody_mod, m.rbody_mod != 0),
         ("IGCMOD", m.igc_mod, m.igc_mod != 0),
         ("IGBMOD", m.igb_mod, m.igb_mod != 0),
         ("MTRLMOD", m.mtrl_mod, m.mtrl_mod != 0),
-    ];
-    match selectors.iter().find(|(_, _, unsupported)| *unsupported) {
-        Some((selector, value, _)) => Err(SimError::Other(format!(
-            "{name}: BSIM4 AC analysis does not support {selector}={value}"))),
-        None => Ok(()),
+        ("GIDLMOD", m.gidl_mod, m.gidl_mod != 0 && !m.version_45),
+        ("MOBMOD", m.mob_mod, !(0..=2).contains(&m.mob_mod)),
+    ].iter().filter(|(_, _, unsupported)| *unsupported).map(|(name, value, _)| format!("{name}={value}")).collect()
+}
+
+/// Model parameters that ngspice also accepts with an L, W or P prefix.
+/// Those that act only with gate tunneling, gate resistance, stress or well proximity are left out.
+const BINNABLE: &[&str] = &[
+    "A0", "A1", "A2", "ACDE", "AGIDL", "AGISL", "AGS", "ALPHA0", "ALPHA1", "AT", "B0", "B1", "BETA0",
+    "BGIDL", "BGISL", "CDSC", "CDSCB", "CDSCD", "CF", "CGDL", "CGIDL", "CGISL", "CGSL", "CIT",
+    "CKAPPAD", "CKAPPAS", "CLC", "CLE", "DELTA", "DROUT", "DSUB", "DVT0", "DVT0W", "DVT1", "DVT1W",
+    "DVT2", "DVT2W", "DVTP0", "DVTP1", "DVTP2", "DVTP3", "DVTP4", "DVTP5", "DWB", "DWG", "EGIDL",
+    "EGISL", "ETA0", "ETAB", "EU", "FGIDL", "FGISL", "FPROUT", "GAMMA1", "GAMMA2", "K1", "K2", "K3",
+    "K3B", "KETA", "KETAC", "KGIDL", "KGISL", "KT1", "KT1L", "KT2", "LAMBDA", "LP", "LPE0", "LPEB",
+    "MINV", "MINVCV", "MOIN", "NDEP", "NFACTOR", "NGATE", "NOFF", "NSD", "NSUB", "PCLM", "PDIBLC1",
+    "PDIBLC2", "PDIBLCB", "PDITS", "PDITSD", "PHIN", "PRT", "PRWB", "PRWG", "PSCBE1", "PSCBE2",
+    "PVAG", "RDSW", "RDW", "RGIDL", "RGISL", "RSW", "TETA0", "TNFACTOR", "TVFBSDOFF", "TVOFF",
+    "TVOFFCV", "U0", "UA", "UA1", "UB", "UB1", "UC", "UC1", "UCS", "UCSTE", "UD", "UD1", "UP", "UTE",
+    "VBM", "VBX", "VFB", "VFBCV", "VFBSDOFF", "VOFF", "VOFFCV", "VSAT", "VTH0", "VTHO", "VTL", "W0",
+    "WR", "XJ", "XN", "XT",
+];
+
+/// Length and width offsets that depend on the drawn size. LLN, LWN, WLN and WWN only shape these.
+const SIZE_OFFSETS: &[&str] = &[
+    "LL", "LW", "LWL", "LLC", "LWC", "LWLC", "WL", "WW", "WWL", "WLC", "WWC", "WWLC",
+];
+
+/// Whether an upper-case model card key makes the model depend on L and W in a way that is not ported.
+pub fn is_size_scaling_param(key: &str) -> bool {
+    SIZE_OFFSETS.contains(&key)
+        || key.strip_prefix(['L', 'W', 'P']).is_some_and(|base| BINNABLE.contains(&base))
+}
+
+/// Purpose: Reject model selectors whose small-signal terms are not ported.
+/// Rationale: The DC result does not depend on these, so the parser accepts them and only AC fails.
+fn check_ac_support(name: &str, m: &Bsim4Model) -> Result<(), SimError> {
+    let mut unsupported = unsupported_options(m);
+    for (selector, value, reject) in [
+        ("CAPMOD", m.cap_mod, m.cap_mod == 0 || m.cap_mod == 1),
+        ("CVCHARGEMOD", m.cv_charge_mod, m.cv_charge_mod != 0),
+        ("ACNQSMOD", m.ac_nqs_mod, m.ac_nqs_mod != 0),
+    ] {
+        if reject { unsupported.push(format!("{selector}={value}")); }
+    }
+    if unsupported.is_empty() {
+        Ok(())
+    } else {
+        Err(SimError::Other(format!(
+            "{name}: BSIM4 AC analysis does not support {}", unsupported.join(", "))))
     }
 }
 

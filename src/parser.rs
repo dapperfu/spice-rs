@@ -882,7 +882,7 @@ pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
     let mut mos2_models: HashMap<String, crate::device::mosfet2::Mos2Model> = HashMap::new();
     let mut mos3_models: HashMap<String, crate::device::mosfet3::Mos3Model> = HashMap::new();
     let mut bsim3_models: HashMap<String, crate::device::bsim3::Bsim3Model> = HashMap::new();
-    let mut bsim4_models: HashMap<String, crate::device::bsim4::Bsim4Model> = HashMap::new();
+    let mut bsim4_models: HashMap<String, Bsim4Card> = HashMap::new();
     let mut bjt_models: HashMap<String, crate::device::bjt::BjtModel> = HashMap::new();
     let mut jfet_models: HashMap<String, crate::device::jfet::JfetModel> = HashMap::new();
     let mut temp_celsius: Option<f64> = None;
@@ -1369,7 +1369,8 @@ pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
                     else if pu.starts_with("M=") { m_val = parse_value(&p[2..]).unwrap_or(m_val); }
                 }
                 // Route to Level 1, 2, 3, BSIM3, or BSIM4 based on which model map contains the name
-                if let Some(model) = bsim4_models.get(&mos_model_name).cloned() {
+                if let Some(card) = find_bsim4_card(&bsim4_models, name, &mos_model_name)? {
+                    let model = card.instance_model(name, &mos_model_name, &parts[6..])?;
                     let geometry = parse_bsim4_geometry(&parts[6..]).map_err(|e| format!("{name}: {e}"))?;
                     specs.push(DeviceSpec::Bsim4 { name: name.to_string(), nd, ng, ns, nb, model, w, l, m: m_val, geometry, model_name: mos_model_name });
                 } else if let Some(model) = bsim3_models.get(&mos_model_name).cloned() {
@@ -1964,7 +1965,7 @@ fn parse_model_line(
     mos2_models: &mut HashMap<String, crate::device::mosfet2::Mos2Model>,
     mos3_models: &mut HashMap<String, crate::device::mosfet3::Mos3Model>,
     bsim3_models: &mut HashMap<String, crate::device::bsim3::Bsim3Model>,
-    bsim4_models: &mut HashMap<String, crate::device::bsim4::Bsim4Model>,
+    bsim4_models: &mut HashMap<String, Bsim4Card>,
     bjt_models: &mut HashMap<String, crate::device::bjt::BjtModel>,
     jfet_models: &mut HashMap<String, crate::device::jfet::JfetModel>,
 ) -> Result<(), String> {
@@ -2369,6 +2370,7 @@ fn parse_model_line(
             } else if level == 14 {
                 // BSIM4 v4.8.3
                 let mut model = crate::device::bsim4::Bsim4Model::default();
+                let mut unsupported_scaling = Vec::new();
                 model.mos_type = mos_type;
                 for token in params_str.split_whitespace() {
                     if let Some(eq_pos) = token.find('=') {
@@ -2597,13 +2599,15 @@ fn parse_model_line(
                             _ => {
                                 if let Some(param) = model.tunneling_param(&key) {
                                     *param = val;
+                                } else if val != 0.0 && crate::device::bsim4::is_size_scaling_param(&key) {
+                                    unsupported_scaling.push(key);
                                 }
                             }
                         }
                     }
                 }
                 model.apply_defaults();
-                bsim4_models.insert(model_name, model);
+                bsim4_models.insert(model_name, Bsim4Card { model, unsupported_scaling });
             } else {
                 // Level 1 (Shichman-Hodges) model
                 let mut model = crate::device::mosfet1::Mos1Model::default();
@@ -2776,6 +2780,53 @@ fn parse_model_line(
 }
 
 const EPSOX: f64 = 3.9 * 8.854214871e-12;
+
+/// A BSIM4 model card, with the nonzero L/W/P scaling parameters that the model does not apply.
+struct Bsim4Card {
+    model: crate::device::bsim4::Bsim4Model,
+    unsupported_scaling: Vec<String>,
+}
+
+impl Bsim4Card {
+    /// Purpose: Return the model for one MOSFET, or an error that names every option it would ignore.
+    /// Rationale: The check is made per MOSFET, so an unused card in a library does not stop the run.
+    /// Assumptions: RBODYMOD, RGATEMOD and ACNQSMOD on the MOSFET line replace the value on the card.
+    fn instance_model(&self, device: &str, model_name: &str, tokens: &[&str]) -> Result<crate::device::bsim4::Bsim4Model, String> {
+        let mut model = self.model.clone();
+        for token in tokens {
+            let Some((key, text)) = token.split_once('=') else { continue };
+            let selector = match key.to_uppercase().as_str() {
+                "RBODYMOD" => &mut model.rbody_mod,
+                "RGATEMOD" => &mut model.rgate_mod,
+                "ACNQSMOD" => &mut model.ac_nqs_mod,
+                _ => continue,
+            };
+            *selector = parse_value(text).map_err(|e| format!("{device}: {key}: {e}"))? as i32;
+        }
+        let mut unsupported = crate::device::bsim4::unsupported_options(&model);
+        if !self.unsupported_scaling.is_empty() {
+            unsupported.push(format!("L/W/P size scaling ({})", self.unsupported_scaling.join(", ")));
+        }
+        if unsupported.is_empty() {
+            Ok(model)
+        } else {
+            Err(format!("{device}: BSIM4 model {model_name} uses options that are not supported: {}", unsupported.join(", ")))
+        }
+    }
+}
+
+/// Purpose: Find the BSIM4 card for a MOSFET.
+/// Rationale: A name that exists only as bins (NCH.1, NCH.2) would otherwise fall through to a default level 1 model.
+fn find_bsim4_card<'a>(cards: &'a HashMap<String, Bsim4Card>, device: &str, model_name: &str) -> Result<Option<&'a Bsim4Card>, String> {
+    let card = cards.get(model_name);
+    let is_bin = |name: &String| name.strip_prefix(model_name)
+        .and_then(|rest| rest.strip_prefix('.'))
+        .is_some_and(|bin| !bin.is_empty() && bin.bytes().all(|b| b.is_ascii_digit()));
+    if card.is_none() && cards.keys().any(is_bin) {
+        return Err(format!("{device}: BSIM4 model {model_name} is split into L/W bins, and bin selection is not supported"));
+    }
+    Ok(card)
+}
 
 /// Purpose: Read the junction and series-resistance parameters of a BSIM4 MOSFET line.
 /// Rationale: A value that cannot be read is an error, because falling back to the default would change the junctions without a warning.
