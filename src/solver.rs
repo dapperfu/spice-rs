@@ -210,7 +210,16 @@ pub fn ni_iter(
         }
 
         // 2-4. Factor and solve (niiter.c:158-301)
-        sim.mna.solve()?;
+        // A matrix that is singular in the old pivot order may be regular in another:
+        // load it again and search for new pivots (niiter.c, E_SINGULAR).
+        let reused_order = sim.mna.reuses_pivot_order();
+        match sim.mna.solve() {
+            Err(SimError::SingularMatrix(_)) if reused_order => {
+                sim.ni_state.set(NI_SHOULD_REORDER);
+                continue;
+            }
+            solved => solved?,
+        }
 
         // Zero ground (niiter.c:316-318)
         sim.mna.zero_ground();

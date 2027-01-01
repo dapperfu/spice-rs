@@ -275,6 +275,11 @@ impl MnaSystem {
         self.skip_preorder = self.matrix.rows_linked;
     }
 
+    /// Whether the next `solve` keeps the pivot order of the last one.
+    pub fn reuses_pivot_order(&self) -> bool {
+        !self.needs_order
+    }
+
     /// Factor and solve the system.
     /// First call: mna_preorder + order_and_factor (full Markowitz).
     /// force_reorder: order_and_factor without preorder (reorder).
