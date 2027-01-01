@@ -125,3 +125,17 @@ fn temperature_option_yields_to_temp_card() {
     assert_eq!(temp(".temp 50\n.options temp=85"), Some(50.0));
     assert_eq!(temp(".options temp=85\n.temp 50"), Some(50.0));
 }
+
+#[test]
+fn u0_must_be_positive() {
+    assert!(error_for("U0=0", "").contains("U0=0"));
+}
+
+#[test]
+fn transient_names_the_unsupported_charge_model() {
+    for analysis in [".tran 1n 10n", ".tran 1n 10n uic"] {
+        let netlist = deck("NM", "", ".model NM NMOS (LEVEL=14 VERSION=4.8 TOXE=3n CAPMOD=0)").replace(".op", analysis);
+        let message = run_netlist(&netlist).unwrap_err();
+        assert!(message.contains("M1") && message.contains("CAPMOD=0"), "{message}");
+    }
+}
