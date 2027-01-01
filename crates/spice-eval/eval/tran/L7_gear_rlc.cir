@@ -1,0 +1,13 @@
+Gear integration of an RLC circuit with a switch
+V1 in 0 5
+Vc ctl 0 PULSE(0 1 5u 10n 10n 20u 100u)
+S1 in a ctl 0 SW1
+R0 a 0 10k
+L1 a b 10u
+R1 b out 5
+C1 out 0 10n
+R2 out 0 1k
+.model SW1 SW(vt=0.5 vh=0.1 ron=1 roff=1e8)
+.options method=gear
+.tran 0.1u 60u 0 0.1u
+.end

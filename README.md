@@ -13,10 +13,13 @@ Compared with upstream `main` at `fbaa224`:
 | | upstream | this fork |
 |---|---|---|
 | Builds from a plain clone | No: needs a `sparse-rs` crate that is not published | Yes: matrix solver included in `crates/sparse-rs` |
-| Validation circuits | Reports 199 of 226 passing; harness and circuits not published | 276 of 276 passing; harness and circuits in `crates/spice-eval` |
+| Validation circuits | Reports 199 of 226 passing; harness and circuits not published | 280 of 280 passing; harness and circuits in `crates/spice-eval` |
 | WebAssembly engine source | Compiled binary only | `crates/spice-rs-wasm` |
 | BSIM4 | In progress, 3 circuits failing | DC, AC and transient, in forward and reverse mode |
 | BSIM3 with Vds < 0 | Wrong matrix signs; could fail to converge | Fixed |
+| Switches (S), behavioral sources (B), Gear integration | None | Validated against ngspice |
+| `.param`, `{expression}`, subcircuit parameters, `.global`, `.include` | None | Yes; `.include` through `netlist::read_netlist` |
+| Co-simulation | Runs from start to end | `Transient` stops at any time, takes new source waveforms and continues |
 | Benchmarks against ngspice | None | 11 circuits in `benchmarks` |
 
 The original solver and circuits were not available, so this fork wrote its own. Its pass and bit-identical counts are therefore not directly comparable with upstream's.

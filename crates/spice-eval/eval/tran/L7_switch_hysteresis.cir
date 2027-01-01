@@ -1,0 +1,14 @@
+Switches: hysteresis, a band of two sides, and one that is on at the start
+V1 in 0 PULSE(0 5 10u 20u 20u 30u 90u)
+R1 in c 1k
+C1 c 0 10n
+S1 c d c 0 SWH
+R2 d 0 50
+S2 in e c 0 SWN ON
+R3 e 0 2k
+S3 in f c 0 SWH ON
+R4 f 0 2k
+.model SWH SW(vt=2 vh=0.5 ron=100 roff=1e9)
+.model SWN SW(vt=1 vh=-0.2 ron=10 roff=1e9)
+.tran 1u 200u 0 1u
+.end

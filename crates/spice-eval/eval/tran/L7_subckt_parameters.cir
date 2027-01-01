@@ -1,0 +1,22 @@
+Parameters, globals and nested subcircuits
+.param rload=2k tau={10n*50}
+.global ref
+Vref ref 0 1
+V1 in 0 PULSE(0 2 1u 0.1u 0.1u 5u 12u)
+X1 in mid FILTER r=1k
+X2 mid out FILTER r={rload/2} c={tau/rload}
+R1 out 0 {rload}
+.subckt FILTER a b r=500 c=1n
+.model SWF SW(vt=0.5 vh=0.1 ron={r} roff=1e9)
+X1 a m LIMIT rs={r} k=0.5
+S1 m b ref 0 SWF
+C1 b 0 {c}
+.ends
+.subckt LIMIT a b rs=1 k=1
+.param half={k*rs}
+B1 0 n I=max(v(a)-{k}*v(ref),0)/{half}
+R1 n 0 {half}
+R2 n b {half}
+.ends
+.tran 0.05u 30u 0 0.1u
+.end
