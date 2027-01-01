@@ -1,0 +1,13 @@
+* BSIM4 4.5 PMOS, one forward and one reverse device
+VDD vdd 0 1.2
+VG in 0 PULSE(1.2 0 20p 40p 40p 200p 500p)
+RG in g 500
+RS vdd s 300
+RD d 0 4k
+RB b vdd 1k
+M1 d g s b PM W=2u L=0.1u M=2
+RD2 d2 0 4k
+M2 s g d2 b PM W=2u L=0.1u
+.model PM PMOS (LEVEL=14 VERSION=4.5 TOXE=3n VTH0=-0.4 U0=0.015)
+.tran 1p 40p
+.end
