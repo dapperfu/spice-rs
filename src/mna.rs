@@ -193,6 +193,7 @@ impl MnaSystem {
     }
 
     /// Stamp by (row, col) — caches element handles on first call.
+    #[inline]
     pub fn stamp(&mut self, row: usize, col: usize, value: f64) {
         if row == 0 || col == 0 {
             return;
@@ -203,6 +204,7 @@ impl MnaSystem {
     }
 
     /// Add a value to the RHS at equation `row` (1-based, 0 = ground ignored).
+    #[inline]
     pub fn stamp_rhs(&mut self, row: usize, value: f64) {
         if row == 0 { return; }
         self.rhs[row] += value;
@@ -218,6 +220,7 @@ impl MnaSystem {
     }
 
     /// Stamp imaginary value by (row, col).
+    #[inline]
     pub fn stamp_imag(&mut self, row: usize, col: usize, value: f64) {
         if row == 0 || col == 0 {
             return;
@@ -309,12 +312,9 @@ impl MnaSystem {
         }
 
         // Solve: permute RHS → forward/back substitution → unpermute solution
-        let mut b: Vec<f64> = self.rhs[1..=n].to_vec();
-        sparse_rs::markowitz::solve_with_matrix(&self.matrix, &mut b)
+        sparse_rs::markowitz::solve_with_matrix(&self.matrix, &mut self.rhs[1..=n])
             .map_err(|_| crate::error::SimError::SingularMatrix(0))?;
-
         self.rhs[0] = 0.0;
-        for i in 0..n { self.rhs[i + 1] = b[i]; }
 
         Ok(())
     }
@@ -327,12 +327,9 @@ impl MnaSystem {
         let n = self.size;
         if n == 0 { return Ok(()); }
 
-        let mut b: Vec<f64> = self.rhs[1..=n].to_vec();
-        sparse_rs::markowitz::solve_with_matrix(&self.matrix, &mut b)
+        sparse_rs::markowitz::solve_with_matrix(&self.matrix, &mut self.rhs[1..=n])
             .map_err(|_| crate::error::SimError::SingularMatrix(0))?;
-
         self.rhs[0] = 0.0;
-        for i in 0..n { self.rhs[i + 1] = b[i]; }
 
         Ok(())
     }
@@ -381,18 +378,14 @@ impl MnaSystem {
             .map_err(|_| crate::error::SimError::SingularMatrix(0))?;
 
         // Complex solve: permute RHS → complex forward/back substitution → unpermute
-        let mut b_re: Vec<f64> = self.rhs[1..=n].to_vec();
-        let mut b_im: Vec<f64> = self.irhs[1..=n].to_vec();
-        sparse_rs::markowitz::solve_complex_with_matrix(&self.matrix, &mut b_re, &mut b_im)
-            .map_err(|_| crate::error::SimError::SingularMatrix(0))?;
-
-        // Store results back
+        sparse_rs::markowitz::solve_complex_with_matrix(
+            &self.matrix,
+            &mut self.rhs[1..=n],
+            &mut self.irhs[1..=n],
+        )
+        .map_err(|_| crate::error::SimError::SingularMatrix(0))?;
         self.rhs[0] = 0.0;
         self.irhs[0] = 0.0;
-        for i in 0..n {
-            self.rhs[i + 1] = b_re[i];
-            self.irhs[i + 1] = b_im[i];
-        }
 
         Ok(())
     }
@@ -434,6 +427,7 @@ impl MnaSystem {
         std::mem::swap(&mut self.rhs, &mut self.rhs_old);
     }
 
+    #[inline]
     pub fn rhs_old_val(&self, eq: usize) -> f64 { self.rhs_old[eq] }
     pub fn rhs_val(&self, eq: usize) -> f64 { self.rhs[eq] }
     pub fn zero_ground(&mut self) { self.rhs[0] = 0.0; self.rhs_old[0] = 0.0; }

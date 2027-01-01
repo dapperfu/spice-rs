@@ -26,6 +26,19 @@ use crate::mna::MnaSystem;
 use crate::mode::Mode;
 use crate::state::StateVectors;
 
+/// Purpose: Everything a device needs to know about the step being attempted.
+/// Rationale: The transient loop used to find each concrete type by trying up to 13 downcasts per device per step. A trait method asks the device once.
+pub struct TimeStep {
+    pub ag: [f64; 7],
+    pub order: usize,
+    pub time: f64,
+    pub step: f64,
+    pub final_time: f64,
+    pub delta: f64,
+    /// Length of the previous step (CKTdeltaOld[1]).
+    pub delta_old1: f64,
+}
+
 /// Device trait — matches ngspice SPICEdev function pointer table.
 ///
 /// One `load()` method handles ALL modes (DC, transient, AC) by checking
@@ -99,6 +112,15 @@ pub trait Device: std::fmt::Debug + Any {
     /// Returns f64::INFINITY if no constraint.
     fn truncate(&self, _states: &StateVectors) -> f64 {
         f64::INFINITY
+    }
+
+    /// Receive the integration coefficients and times of the step about to be solved.
+    fn set_time_step(&mut self, _step: &TimeStep) {}
+
+    /// State offsets of the charges or fluxes that limit the time step (DEVtrunc).
+    /// Fixed once `setup` has run.
+    fn truncation_states(&self) -> Vec<usize> {
+        Vec::new()
     }
 
     /// Accept a converged timepoint (DEVaccept).

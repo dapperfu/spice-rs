@@ -229,6 +229,17 @@ impl Device for Bjt {
     fn as_any_mut(&mut self) -> &mut dyn std::any::Any { self }
     fn name(&self) -> &str { &self.name }
 
+    fn set_time_step(&mut self, step: &crate::device::TimeStep) {
+        self.ag = step.ag;
+        self.order = step.order;
+        self.delta = step.delta;
+        self.delta_old1 = step.delta_old1;
+    }
+
+    fn truncation_states(&self) -> Vec<usize> {
+        self.qcap_offsets()
+    }
+
     /// BJTgetic (bjtgetic.c): propagate .IC node voltages to device ICs.
     fn setic(&mut self, rhs: &[f64]) {
         if !self.ic_vbe_given {

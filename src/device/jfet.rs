@@ -254,6 +254,17 @@ impl Device for Jfet {
 
     fn name(&self) -> &str { &self.name }
 
+    fn set_time_step(&mut self, step: &crate::device::TimeStep) {
+        self.ag = step.ag;
+        self.order = step.order;
+        self.delta = step.delta;
+        self.delta_old1 = step.delta_old1;
+    }
+
+    fn truncation_states(&self) -> Vec<usize> {
+        self.qcap_offsets().to_vec()
+    }
+
     /// JFETgetic (jfetic.c): propagate .IC node voltages to device ICs.
     fn setic(&mut self, rhs: &[f64]) {
         if !self.ic_vds_given {

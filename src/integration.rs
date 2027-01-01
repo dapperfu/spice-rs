@@ -75,68 +75,89 @@ pub fn ni_integrate(
     (geq, ceq)
 }
 
-/// Truncation error estimation — port of ngspice CKTterr (cktterr.c:12-89).
+/// Charges evaluated together by `smallest_truncation_step`.
+const LANES: usize = 4;
+
+/// Truncation error estimation over every charge, a port of ngspice CKTterr (cktterr.c:12-89).
 ///
-/// Returns the maximum safe timestep based on LTE for the charge state at `qcap`.
-pub fn ckt_terr(
+/// Returns the smallest safe timestep over the charge states in `charges`, or
+/// infinity when there are none.
+///
+/// # Purpose
+/// Bounds the next timestep by the local truncation error of each charge.
+///
+/// # Rationale
+/// The charges are independent, so they are evaluated `LANES` at a time in
+/// fixed-size arrays that the compiler turns into vector instructions on every
+/// target. Each lane performs the operations of CKTterr in the same order, so
+/// its result has the same bits. The square root is monotonic and correctly
+/// rounded, so taking it once after the minimum also gives the same bits.
+pub fn smallest_truncation_step(
     states: &StateVectors,
-    qcap: usize,
+    charges: &[usize],
     order: usize,
     delta: f64,
     delta_old: &[f64; 7],
     config: &SimConfig,
     trtol: f64,
-    // trace: pass true to enable detailed tracing
 ) -> f64 {
-    let ccap = qcap + 1;
+    const CHARGE_TOLERANCE: f64 = 1e-14;
+    let factor = match order {
+        1 => 0.5,
+        2 => 0.08333333333,
+        _ => panic!("unsupported integration order {order}"),
+    };
+    let levels = order + 2;
 
-    let trap_coeff: [f64; 2] = [0.5, 0.08333333333];
-
-    let volttol = config.abs_tol
-        + config.reltol * f64::max(states.get(0, ccap).abs(), states.get(1, ccap).abs());
-
-    let chgtol = 1e-14;
-    let chargetol = config.reltol
-        * f64::max(
-            f64::max(states.get(0, qcap).abs(), states.get(1, qcap).abs()),
-            chgtol,
-        )
-        / delta;
-    let tol = f64::max(volttol, chargetol);
-
-    let mut diff = [0.0f64; 8];
-    let mut deltmp = [0.0f64; 8];
-
-    for i in (0..=order + 1).rev() {
-        diff[i] = states.get(i, qcap);
-    }
-    for i in 0..=order {
-        deltmp[i] = delta_old[i];
-    }
-
-    let mut j = order as isize;
-    loop {
-        for i in 0..=(j as usize) {
-            diff[i] = (diff[i] - diff[i + 1]) / deltmp[i];
-        }
-        j -= 1;
-        if j < 0 {
-            break;
-        }
-        for i in 0..=(j as usize) {
-            deltmp[i] = deltmp[i + 1] + delta_old[i];
+    // Divisor spans of each divided-difference pass; they do not depend on the charge.
+    let mut spans = [[0.0f64; 3]; 3];
+    spans[0][..=order].copy_from_slice(&delta_old[..=order]);
+    for pass in 1..=order {
+        for i in 0..=order - pass {
+            spans[pass][i] = spans[pass - 1][i + 1] + delta_old[i];
         }
     }
 
-    let factor = trap_coeff[order - 1];
-    let denom = f64::max(config.abs_tol, factor * diff[0].abs());
-    let mut del = trtol * tol / denom;
+    let history: [&[f64]; 4] = std::array::from_fn(|level| states.level(level));
+    let current = history[0];
+    let previous = history[1];
+    let mut smallest = [f64::INFINITY; LANES];
 
-    if order == 2 {
-        del = del.sqrt();
-    } else if order > 2 {
-        del = (del.ln() / order as f64).exp();
+    for group in charges.chunks(LANES) {
+        // A short last group repeats its last charge, which cannot change the minimum.
+        let q: [usize; LANES] = std::array::from_fn(|lane| group[lane.min(group.len() - 1)]);
+        let gather = |values: &[f64], offset: usize| -> [f64; LANES] {
+            std::array::from_fn(|lane| values[q[lane] + offset])
+        };
+
+        let mut diff = [[0.0f64; LANES]; 4];
+        for level in 0..levels {
+            diff[level] = gather(history[level], 0);
+        }
+        let (q0, q1) = (diff[0], diff[1]);
+        let (i0, i1) = (gather(current, 1), gather(previous, 1));
+
+        for pass in 0..=order {
+            for i in 0..=order - pass {
+                let span = spans[pass][i];
+                for lane in 0..LANES {
+                    diff[i][lane] = (diff[i][lane] - diff[i + 1][lane]) / span;
+                }
+            }
+        }
+
+        for lane in 0..LANES {
+            let current_tol =
+                config.abs_tol + config.reltol * f64::max(i0[lane].abs(), i1[lane].abs());
+            let charge_tol = config.reltol
+                * f64::max(f64::max(q0[lane].abs(), q1[lane].abs()), CHARGE_TOLERANCE)
+                / delta;
+            let tol = f64::max(current_tol, charge_tol);
+            let error = f64::max(config.abs_tol, factor * diff[0][lane].abs());
+            smallest[lane] = smallest[lane].min(trtol * tol / error);
+        }
     }
 
-    del
+    let step = smallest.into_iter().fold(f64::INFINITY, f64::min);
+    if order == 2 { step.sqrt() } else { step }
 }
