@@ -431,6 +431,8 @@ impl Default for Bsim4Model {
             &mut m.sgate_sidewall_jct_potential, &mut m.dgate_sidewall_jct_potential,
             &mut m.ud, &mut m.dmci, &mut m.ketac,
             &mut m.agisl, &mut m.bgisl, &mut m.cgisl, &mut m.egisl,
+            &mut m.eu, &mut m.ucs, &mut m.u0, &mut m.ckappad,
+            &mut m.dbulk_jct_potential, &mut m.dsidewall_jct_potential,
             &mut m.djct_sat_cur_density, &mut m.dsidewall_sat_cur_density, &mut m.dgate_sidewall_sat_cur_density,
             &mut m.djct_emission_coeff, &mut m.djct_temp_exponent,
             &mut m.ijthdfwd, &mut m.ijthdrev, &mut m.xjbvd, &mut m.bvd,
@@ -453,8 +455,8 @@ impl Bsim4Model {
         if !self.vth0_given {
             self.vth0 = if tp == NMOS { 0.7 } else { -0.7 };
         }
-        if self.eu == 0.0 { self.eu = if tp == NMOS { 1.67 } else { 1.0 }; }
-        if self.ucs == 0.0 { self.ucs = if tp == NMOS { 1.67 } else { 1.0 }; }
+        inherit(&mut self.eu, if tp == NMOS { 1.67 } else { 1.0 });
+        inherit(&mut self.ucs, if tp == NMOS { 1.67 } else { 1.0 });
         if !self.ua_given {
             self.ua = if self.mob_mod == 2 || self.mob_mod == 6 { 1.0e-15 } else { 1.0e-9 };
         }
@@ -464,7 +466,7 @@ impl Bsim4Model {
         if !self.uc1_given {
             self.uc1 = if self.mob_mod == 1 || self.mob_mod == 5 { -0.056 } else { -0.056e-9 };
         }
-        if self.u0 == 0.0 { self.u0 = if tp == NMOS { 0.067 } else { 0.025 }; }
+        inherit(&mut self.u0, if tp == NMOS { 0.067 } else { 0.025 });
         if self.aigc == 0.0 { self.aigc = if tp == NMOS { 1.36e-2 } else { 9.80e-3 }; }
         if self.bigc == 0.0 { self.bigc = if tp == NMOS { 1.71e-3 } else { 7.59e-4 }; }
         if self.cigc == 0.0 { self.cigc = if tp == NMOS { 0.075 } else { 0.03 }; }
@@ -519,8 +521,8 @@ impl Bsim4Model {
             }
         }
         if self.version_45 { self.jtweff = 0.0; }
-        if self.dbulk_jct_potential == 0.0 { self.dbulk_jct_potential = self.sbulk_jct_potential; }
-        if self.dsidewall_jct_potential == 0.0 { self.dsidewall_jct_potential = self.ssidewall_jct_potential; }
+        inherit(&mut self.dbulk_jct_potential, self.sbulk_jct_potential);
+        inherit(&mut self.dsidewall_jct_potential, self.ssidewall_jct_potential);
         inherit(&mut self.sgate_sidewall_jct_potential, self.ssidewall_jct_potential);
         inherit(&mut self.dgate_sidewall_jct_potential, self.sgate_sidewall_jct_potential);
         inherit(&mut self.dunit_area_jct_cap, self.sunit_area_jct_cap);
@@ -540,7 +542,7 @@ impl Bsim4Model {
         if !self.dsub_given { self.dsub = self.drout; }
         if !self.toxp_given { self.toxp = self.toxe; }
         if !self.toxm_given { self.toxm = self.toxe; }
-        if self.ckappad == 0.0 { self.ckappad = self.ckappas; }
+        inherit(&mut self.ckappad, self.ckappas);
         inherit(&mut self.dmci, self.dmcg);
         inherit(&mut self.ijthdfwd, self.ijthsfwd);
         inherit(&mut self.ijthdrev, self.ijthsrev);
@@ -840,7 +842,8 @@ fn bsim4_temperature(dev: &mut Bsim4, temp: f64, tnom_arg: f64) {
 
     let part = |cap: f64, cap_tc: f64, potential: f64, potential_tc: f64, grading: f64| JunctionPart {
         unit_cap: cap.max(0.0) * (1.0 + cap_tc * del_temp).max(0.0),
-        potential: (potential - potential_tc * del_temp).max(0.01),
+        // ngspice raises a given potential to 0.1 before it applies the temperature.
+        potential: (potential.max(0.1) - potential_tc * del_temp).max(0.01),
         grading,
     };
     model.source_junction = [
@@ -924,7 +927,8 @@ fn bsim4_temperature(dev: &mut Bsim4, temp: f64, tnom_arg: f64) {
     p.lambda = model.lambda; p.vtl = model.vtl; p.xn = model.xn;
     p.vfbsdoff = model.vfbsdoff; p.tvfbsdoff = model.tvfbsdoff;
     p.cgsl = model.cgsl; p.cgdl = model.cgdl;
-    p.ckappas = model.ckappas; p.ckappad = model.ckappad;
+    // Lower limit from b4check.c, which also applies with PARAMCHK=0.
+    p.ckappas = model.ckappas.max(0.02); p.ckappad = model.ckappad.max(0.02);
     p.cf = model.cf; p.clc = model.clc; p.cle = model.cle;
     p.vfbcv = model.vfbcv; p.acde = model.acde; p.moin = model.moin;
     p.noff = model.noff; p.voffcv = model.voffcv;
