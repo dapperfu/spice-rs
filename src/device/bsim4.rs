@@ -1192,10 +1192,6 @@ fn bsim4_load(
     gmin: f64,
     noncon: &mut bool,
 ) -> Result<(), SimError> {
-    if mode.is(MODETRAN) && dev.model.trnqs_mod != 0 {
-        return Err(SimError::Other(format!(
-            "{}: BSIM4 transient analysis does not support TRNQSMOD={}", dev.name, dev.model.trnqs_mod)));
-    }
     let m = &dev.model;
     let p = &dev.param;
     let base = dev.state_offset;

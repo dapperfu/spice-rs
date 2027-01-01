@@ -1,6 +1,7 @@
 //! BSIM4 options that are not ported must stop the run with a message, not change the result.
 
 use spice_rs::parser::parse_netlist;
+use spice_rs::runner::run_netlist;
 
 fn deck(model: &str, instance: &str, cards: &str) -> String {
     format!(
@@ -15,6 +16,11 @@ fn parse(netlist: &str) -> Result<(), String> {
 fn error_for(params: &str, instance: &str) -> String {
     let card = format!(".model NM NMOS (LEVEL=14 VERSION=4.8 TOXE=3n {params})");
     parse(&deck("NM", instance, &card)).expect_err(params)
+}
+
+fn accepts(params: &str, instance: &str) {
+    let card = format!(".model NM NMOS (LEVEL=14 VERSION=4.8 TOXE=3n {params})");
+    parse(&deck("NM", instance, &card)).unwrap();
 }
 
 #[test]
@@ -63,4 +69,59 @@ fn unused_card_does_not_stop_the_run() {
 fn bad_instance_values_are_errors() {
     assert!(error_for("", "NF=0").contains("NF"));
     assert!(error_for("", "AD=abc").contains("AD"));
+}
+
+#[test]
+fn stress_is_an_error_only_where_it_acts() {
+    let stress = "KU0=-2e-8 KVTH0=2e-8";
+    let message = error_for(stress, "SA=0.3u SB=0.3u");
+    assert!(message.contains("M1") && message.contains("(KU0, KVTH0)"), "{message}");
+    error_for("STK2=1e-8", "SA=0.3u SB=0.3u SD=0.2u NF=2");
+    // ngspice 45.2 gives the unstressed current for each of these.
+    for (params, instance) in [
+        (stress, ""), (stress, "SA=0.3u"), (stress, "SA=0.3u SB=0.3u NF=2"),
+        ("KU0=0 KVSAT=0.5 TKU0=1", "SA=0.3u SB=0.3u"),
+    ] {
+        accepts(params, instance);
+    }
+}
+
+#[test]
+fn well_proximity_is_an_error_only_where_it_acts() {
+    let proximity = "WPEMOD=1 KVTH0WE=0.01 LK2WE=0.01";
+    for instance in ["SC=0.5u", "SCA=2"] {
+        let message = error_for(proximity, instance);
+        assert!(message.contains("(KVTH0WE, LK2WE)"), "{message}");
+    }
+    accepts(proximity, "");
+    accepts(proximity, "SCA=0 SC=0.5u");
+    accepts("WPEMOD=0 KVTH0WE=0.01", "SC=0.5u");
+}
+
+#[test]
+fn instance_variations_are_errors() {
+    for variation in ["DELVTO=0.05", "MULU0=0.8", "MULT_I=2", "MULT_Q=2"] {
+        assert!(error_for("", variation).contains(variation));
+    }
+    accepts("", "DELVTO=0 MULU0=1 MULT_I=1 MULT_Q=1");
+}
+
+#[test]
+fn trnqsmod_stops_only_transient() {
+    let dc = deck("NM", "", ".model NM NMOS (LEVEL=14 VERSION=4.8 TOXE=3n TRNQSMOD=1)");
+    run_netlist(&dc).unwrap();
+    let message = run_netlist(&dc.replace(".op", ".tran 1n 10n")).unwrap_err();
+    assert!(message.contains("TRNQSMOD=1"), "{message}");
+}
+
+#[test]
+fn temperature_option_yields_to_temp_card() {
+    let temp = |cards: &str| {
+        parse_netlist(&format!("* temperature\nV1 a 0 1\nR1 a 0 1k\n{cards}\n.op\n.end\n")).unwrap().temp
+    };
+    assert_eq!(temp(""), None);
+    assert_eq!(temp(".options temp=85"), Some(85.0));
+    assert_eq!(temp(".option reltol = 1e-4 TEMP = 0"), Some(0.0));
+    assert_eq!(temp(".temp 50\n.options temp=85"), Some(50.0));
+    assert_eq!(temp(".options temp=85\n.temp 50"), Some(50.0));
 }

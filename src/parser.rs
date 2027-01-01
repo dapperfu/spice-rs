@@ -1526,6 +1526,15 @@ pub fn parse_netlist(netlist: &str) -> Result<ParseResult, String> {
         }
     }
 
+    // The time-step control retries after an error in a device load, which would hide this message.
+    if matches!(analysis, Some(Analysis::Tran { .. })) {
+        for spec in &specs {
+            if let DeviceSpec::Bsim4 { name, model, .. } = spec && model.trnqs_mod != 0 {
+                return Err(format!("{name}: BSIM4 transient analysis does not support TRNQSMOD={}", model.trnqs_mod));
+            }
+        }
+    }
+
     // Build source name lookup for CKTfndBranch (CCCS/CCVS need to find
     // VSRC/IND branches that may not have been created yet).
     let source_names: HashMap<String, String> = specs.iter()
