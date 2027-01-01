@@ -1171,20 +1171,17 @@ fn bsim4_load(
     let big_vds: f64;
     let big_vgs: f64;
     let big_vbs: f64;
-    let big_vdb: f64;
 
     if vds >= 0.0 {
         dev.mode = 1;
         big_vds = vds;
         big_vgs = vgs;
         big_vbs = vbs;
-        big_vdb = vds - vbs;
     } else {
         dev.mode = -1;
         big_vds = -vds;
         big_vgs = vgd;
         big_vbs = vbd;
-        big_vdb = -vbs;
     }
 
     // --- Effective bias and material constants (mtrlMod=0) ---
@@ -1384,7 +1381,7 @@ fn bsim4_load(
     t1 = EPSSI; // mtrlMod=0
 
     let (vgs_eff_s, dvgs_eff_dvg_s) =
-        bsim4_poly_depletion(t0, p.ngate, t1, m.coxe, big_vgs);
+        bsim4_poly_depletion(t0, p.ngate, t1, m.coxe, vgs);
     let (vgd_eff_s, dvgd_eff_dvg_s) =
         bsim4_poly_depletion(t0, p.ngate, t1, m.coxe, vgd);
 
@@ -2119,10 +2116,15 @@ fn bsim4_load(
     dev.gmbs = gmb;
 
     // --- GIDL/GISL (gidlMod=0, simplified: zero for typical test circuits) ---
+    /*
+     * Purpose: Evaluate GIDL at the drain terminal and GISL at the source terminal in both modes.
+     * Rationale: b4ld.c uses vds, vbd and vbs here, not the drain/source-exchanged Vds and Vbs.
+     * Reference: ngspice/src/spicelib/devices/bsim4/b4ld.c, GIDL/GISL Models
+     */
     let t0_gidl = 3.0 * toxe; // mtrlMod=0
     // Calculate GIDL
-    let t1_g = (big_vds - vgs_eff_s - p.egidl) / t0_gidl;
-    if p.agidl <= 0.0 || p.bgidl <= 0.0 || t1_g <= 0.0 || p.cgidl <= 0.0 || big_vdb <= 0.0 {
+    let t1_g = (vds - vgs_eff_s - p.egidl) / t0_gidl;
+    if p.agidl <= 0.0 || p.bgidl <= 0.0 || t1_g <= 0.0 || p.cgidl <= 0.0 || vbd > 0.0 {
         dev.igidl = 0.0; dev.ggidld = 0.0; dev.ggidlg = 0.0; dev.ggidlb = 0.0;
     } else {
         let d_t1_d_vd = 1.0 / t0_gidl;
@@ -2138,8 +2140,8 @@ fn bsim4_load(
             let gg = ig * d_t1_d_vg;
             (ig * t1_g, gd, gg)
         };
-        let t4_g = big_vdb * big_vdb;
-        let t5_g = -big_vdb * t4_g;
+        let t4_g = vbd * vbd;
+        let t5_g = -vbd * t4_g;
         let t6_g = p.cgidl + t5_g;
         let t7_g = t5_g / t6_g;
         let t8_g = 3.0 * p.cgidl * t4_g / t6_g / t6_g;
@@ -2153,8 +2155,8 @@ fn bsim4_load(
     // Calculate GISL
     let vgd_eff_for_gisl = vgd_eff_s;
     let dvgd_eff_dvg_for_gisl = dvgd_eff_dvg_s;
-    let t1_gs = (-big_vds - vgd_eff_for_gisl - p.egisl) / t0_gidl;
-    if p.agisl <= 0.0 || p.bgisl <= 0.0 || t1_gs <= 0.0 || p.cgisl <= 0.0 || big_vbs > 0.0 {
+    let t1_gs = (-vds - vgd_eff_for_gisl - p.egisl) / t0_gidl;
+    if p.agisl <= 0.0 || p.bgisl <= 0.0 || t1_gs <= 0.0 || p.cgisl <= 0.0 || vbs > 0.0 {
         dev.igisl = 0.0; dev.ggisls = 0.0; dev.ggislg = 0.0; dev.ggislb = 0.0;
     } else {
         let d_t1_d_vd = 1.0 / t0_gidl;
@@ -2168,8 +2170,8 @@ fn bsim4_load(
             let ig = p.agisl * p.weff_cj * 3.720075976e-44;
             (ig * t1_gs, ig * d_t1_d_vd, ig * d_t1_d_vg)
         };
-        let t4_gs = big_vbs * big_vbs;
-        let t5_gs = -big_vbs * t4_gs;
+        let t4_gs = vbs * vbs;
+        let t5_gs = -vbs * t4_gs;
         let t6_gs = p.cgisl + t5_gs;
         let t7_gs = t5_gs / t6_gs;
         let t8_gs = 3.0 * p.cgisl * t4_gs / t6_gs / t6_gs;
@@ -2252,14 +2254,23 @@ fn bsim4_load(
         gbspb = 0.0;
         gbspsp = 0.0;
     } else {
-        big_gm = dev.gm;
-        big_gmbs = dev.gmbs;
+        /*
+         * Purpose: Stamp the channel and bulk currents with drain and source exchanged.
+         * Rationale: Gm and Gmbs change sign because they are controlled from the drain. The impact-ionization current moves to the source node.
+         * Reference: ngspice/src/spicelib/devices/bsim4/b4ld.c, line900
+         */
+        big_gm = -dev.gm;
+        big_gmbs = -dev.gmbs;
         fwd_sum = 0.0;
-        rev_sum = big_gm + big_gmbs;
+        rev_sum = -(big_gm + big_gmbs);
 
         ceqdrn = -tp * (cdrain + dev.gds * vds + big_gm * vgd + big_gmbs * vbd);
-        ceqbd = tp * (dev.csub + dev.igidl + dev.igisl);
-        ceqbs = 0.0;
+        ceqbs = tp * (dev.csub + dev.igisl
+            + (dev.gbds + dev.ggisls) * vds
+            - (dev.gbgs + dev.ggislg) * vgd
+            - (dev.gbbs + dev.ggislb) * vbd);
+        ceqbd = tp * (dev.igidl - dev.ggidld * vds
+            - dev.ggidlg * vgs - dev.ggidlb * vbs);
 
         gbbdp = dev.gbds + dev.gbgs + dev.gbbs;
         gbbsp = -(dev.gbds);
@@ -2268,9 +2279,9 @@ fn bsim4_load(
         gbdpb = 0.0;
         gbdpsp = 0.0;
         gbspg = dev.gbgs;
-        gbspdp = dev.gbds;
+        gbspsp = dev.gbds;
         gbspb = dev.gbbs;
-        gbspsp = -(gbspg + gbspdp + gbspb);
+        gbspdp = -(gbspg + gbspsp + gbspb);
     }
 
     // No igcMod, no igbMod
