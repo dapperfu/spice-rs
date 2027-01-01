@@ -6,7 +6,7 @@ The `.OPTIONS` statement controls simulation accuracy, convergence behavior, and
 .OPTIONS RELTOL=1e-4 ABSTOL=1e-14 TEMP=85
 ```
 
-Options can appear on one line or across multiple `.OPTIONS` statements. When the same option is set more than once, the last value wins.
+Options can appear on one line or across multiple `.OPTIONS` statements. When the same option is set more than once, the last value wins. A `.TEMP` line takes priority over `.OPTIONS TEMP`, as in ngspice.
 
 ## In this chapter
 
