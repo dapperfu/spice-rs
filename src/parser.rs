@@ -2371,6 +2371,9 @@ fn parse_model_line(
                 // BSIM4 v4.8.3
                 let mut model = crate::device::bsim4::Bsim4Model::default();
                 let mut unsupported_scaling = Vec::new();
+                let mut stress_params = Vec::new();
+                let mut proximity_params = Vec::new();
+                let mut well_proximity = false;
                 model.mos_type = mos_type;
                 for token in params_str.split_whitespace() {
                     if let Some(eq_pos) = token.find('=') {
@@ -2513,6 +2516,20 @@ fn parse_model_line(
                             "CGDO" => { model.cgdo = val; model.cgdo_given = true; }
                             "CGSO" => { model.cgso = val; model.cgso_given = true; }
                             "CGBO" => { model.cgbo = val; model.cgbo_given = true; }
+                            "CDSC" => model.cdsc = val,
+                            "CDSCB" => model.cdscb = val,
+                            "CDSCD" => model.cdscd = val,
+                            "CIT" => model.cit = val,
+                            "AGISL" => model.agisl = val,
+                            "BGISL" => model.bgisl = val,
+                            "CGISL" => model.cgisl = val,
+                            "EGISL" => model.egisl = val,
+                            "VFBSDOFF" => model.vfbsdoff = val,
+                            "TVFBSDOFF" => model.tvfbsdoff = val,
+                            "ADOS" => model.ados = val,
+                            "BDOS" => model.bdos = val,
+                            "TRNQSMOD" => model.trnqs_mod = val as i32,
+                            "WPEMOD" => well_proximity = val as i32 != 0,
                             "XL" => model.xl = val,
                             "XW" => model.xw = val,
                             "LINT" => model.lint = val,
@@ -2599,15 +2616,22 @@ fn parse_model_line(
                             _ => {
                                 if let Some(param) = model.tunneling_param(&key) {
                                     *param = val;
-                                } else if val != 0.0 && crate::device::bsim4::is_size_scaling_param(&key) {
+                                } else if val == 0.0 {
+                                    // Zero switches every parameter below off.
+                                } else if crate::device::bsim4::is_size_scaling_param(&key) {
                                     unsupported_scaling.push(key);
+                                } else if crate::device::bsim4::is_stress_param(&key) {
+                                    stress_params.push(key);
+                                } else if crate::device::bsim4::is_well_proximity_param(&key) {
+                                    proximity_params.push(key);
                                 }
                             }
                         }
                     }
                 }
                 model.apply_defaults();
-                bsim4_models.insert(model_name, Bsim4Card { model, unsupported_scaling });
+                if !well_proximity { proximity_params.clear(); }
+                bsim4_models.insert(model_name, Bsim4Card { model, unsupported_scaling, stress_params, proximity_params });
             } else {
                 // Level 1 (Shichman-Hodges) model
                 let mut model = crate::device::mosfet1::Mos1Model::default();
@@ -2781,31 +2805,84 @@ fn parse_model_line(
 
 const EPSOX: f64 = 3.9 * 8.854214871e-12;
 
-/// A BSIM4 model card, with the nonzero L/W/P scaling parameters that the model does not apply.
+/// A BSIM4 model card, with the names of the nonzero parameters that the model does not apply.
 struct Bsim4Card {
     model: crate::device::bsim4::Bsim4Model,
     unsupported_scaling: Vec<String>,
+    /// Act only on a MOSFET that gives its distance to the diffusion edge (SA, SB, SD).
+    stress_params: Vec<String>,
+    /// Act only on a MOSFET that gives its distance to the well edge (SC, SCA, SCB, SCC). Empty with WPEMOD=0.
+    proximity_params: Vec<String>,
+}
+
+/// Instance values of a BSIM4 MOSFET whose effect is not ported.
+#[derive(Default)]
+struct Bsim4LayoutEffects {
+    sa: f64,
+    sb: f64,
+    sd: f64,
+    sc: f64,
+    /// SCA, SCB and SCC. Any of them given replaces the values that ngspice derives from SC.
+    well_integrals: [Option<f64>; 3],
+}
+
+impl Bsim4LayoutEffects {
+    /// Reference: b4temp.c, "stress effect". With several fingers ngspice also needs SD.
+    fn has_stress(&self, fingers: f64) -> bool {
+        self.sa > 0.0 && self.sb > 0.0 && (fingers == 1.0 || self.sd > 0.0)
+    }
+
+    /// Reference: b4temp.c, "Well Proximity Effect". Negative values count as zero there.
+    fn has_well_proximity(&self) -> bool {
+        if self.well_integrals.iter().any(Option::is_some) {
+            self.well_integrals.iter().flatten().any(|value| *value > 0.0)
+        } else {
+            self.sc > 0.0
+        }
+    }
 }
 
 impl Bsim4Card {
     /// Purpose: Return the model for one MOSFET, or an error that names every option it would ignore.
     /// Rationale: The check is made per MOSFET, so an unused card in a library does not stop the run.
-    /// Assumptions: RBODYMOD, RGATEMOD and ACNQSMOD on the MOSFET line replace the value on the card.
+    /// Assumptions: RBODYMOD, RGATEMOD, ACNQSMOD and TRNQSMOD on the MOSFET line replace the value on the card.
     fn instance_model(&self, device: &str, model_name: &str, tokens: &[&str]) -> Result<crate::device::bsim4::Bsim4Model, String> {
         let mut model = self.model.clone();
+        let mut layout = Bsim4LayoutEffects::default();
+        let mut fingers = 1.0;
+        let mut variations = Vec::new();
         for token in tokens {
             let Some((key, text)) = token.split_once('=') else { continue };
-            let selector = match key.to_uppercase().as_str() {
-                "RBODYMOD" => &mut model.rbody_mod,
-                "RGATEMOD" => &mut model.rgate_mod,
-                "ACNQSMOD" => &mut model.ac_nqs_mod,
-                _ => continue,
-            };
-            *selector = parse_value(text).map_err(|e| format!("{device}: {key}: {e}"))? as i32;
+            let key = key.to_uppercase();
+            let real = || parse_value(text).map_err(|e| format!("{device}: {key}: {e}"));
+            match key.as_str() {
+                "RBODYMOD" => model.rbody_mod = real()? as i32,
+                "RGATEMOD" => model.rgate_mod = real()? as i32,
+                "ACNQSMOD" => model.ac_nqs_mod = real()? as i32,
+                "TRNQSMOD" => model.trnqs_mod = real()? as i32,
+                "NF" => fingers = real()?,
+                "SA" => layout.sa = real()?,
+                "SB" => layout.sb = real()?,
+                "SD" => layout.sd = real()?,
+                "SC" => layout.sc = real()?,
+                "SCA" => layout.well_integrals[0] = Some(real()?),
+                "SCB" => layout.well_integrals[1] = Some(real()?),
+                "SCC" => layout.well_integrals[2] = Some(real()?),
+                "DELVTO" | "DELVT0" if real()? != 0.0 => variations.push(format!("{key}={text}")),
+                "MULU0" | "MULT_I" | "MULT_Q" if real()? != 1.0 => variations.push(format!("{key}={text}")),
+                _ => {}
+            }
         }
         let mut unsupported = crate::device::bsim4::unsupported_options(&model);
+        unsupported.extend(variations);
         if !self.unsupported_scaling.is_empty() {
             unsupported.push(format!("L/W/P size scaling ({})", self.unsupported_scaling.join(", ")));
+        }
+        if !self.stress_params.is_empty() && layout.has_stress(fingers) {
+            unsupported.push(format!("stress from SA and SB ({})", self.stress_params.join(", ")));
+        }
+        if !self.proximity_params.is_empty() && layout.has_well_proximity() {
+            unsupported.push(format!("well proximity ({})", self.proximity_params.join(", ")));
         }
         if unsupported.is_empty() {
             Ok(model)
