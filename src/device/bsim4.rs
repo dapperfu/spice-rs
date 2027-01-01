@@ -5,6 +5,7 @@
 
 use crate::device::Device;
 use crate::error::SimError;
+use crate::integration::ni_integrate;
 use crate::mna::MnaSystem;
 use crate::mode::*;
 use crate::state::StateVectors;
@@ -39,6 +40,13 @@ const ST_VBD: usize = 0;
 const ST_VBS: usize = 1;
 const ST_VGS: usize = 2;
 const ST_VDS: usize = 3;
+// Each charge is followed by its current, as ni_integrate expects.
+const ST_QB: usize = 4;
+const ST_CQB: usize = 5;
+const ST_QG: usize = 6;
+const ST_CQG: usize = 7;
+const ST_QD: usize = 8;
+const ST_CQD: usize = 9;
 
 /// DEXP without derivative (b4temp.c version)
 #[inline]
@@ -640,9 +648,12 @@ pub struct Bsim4 {
     // delta/delta_old for predictor
     pub delta: f64,
     pub delta_old1: f64,
+    // Integration coefficients and order, set by the transient engine
+    pub ag: [f64; 7],
+    pub order: usize,
     // Temperature from last temperature() call
     pub temp: f64,
-    // Capacitances for ac_load, set by the MODEINITSMSIG load
+    // Capacitances, set by the small-signal and transient loads
     channel: ChannelCaps,
     capbd: f64, capbs: f64,
     // GIDL/GISL currents
@@ -684,6 +695,7 @@ impl Bsim4 {
             vgsteff: 0.0, vdseff: 0.0,
             off: false,
             delta: 0.0, delta_old1: 1.0,
+            ag: [0.0; 7], order: 1,
             temp: 300.15,
             channel: ChannelCaps::default(),
             capbd: 0.0, capbs: 0.0,
@@ -704,6 +716,14 @@ impl Bsim4 {
     pub fn needs_internal_nodes(&self) -> (bool, bool) {
         let needs = |terminal| series_resistance(&self.geometry, &self.model, terminal, self.w) > 0.0;
         (needs(Terminal::Drain), needs(Terminal::Source))
+    }
+
+    /// Purpose: Give the charge states that limit the transient step.
+    /// Rationale: Truncation runs in transient.rs, which reads these offsets, so the Device::truncate hook stays unused as in bsim3.rs.
+    /// Constraints: Without rbodyMod the junction charges are already inside qb and qd.
+    /// Reference: ngspice/src/spicelib/devices/bsim4/b4trunc.c
+    pub fn qcap_offsets(&self) -> [usize; 3] {
+        [ST_QB, ST_QG, ST_QD].map(|offset| self.state_offset + offset)
     }
 }
 
@@ -1190,6 +1210,11 @@ fn bsim4_load(
     let p = &dev.param;
     let base = dev.state_offset;
     let tp = m.mos_type as f64;
+    let charge_needed = mode.is(MODEINITSMSIG | MODETRAN)
+        || (mode.is(MODETRANOP) && mode.is(MODEUIC));
+    if charge_needed {
+        check_charge_support(&dev.name, m)?;
+    }
 
     let mut check: bool = true;
 
@@ -1217,9 +1242,9 @@ fn bsim4_load(
         vbs = states.get(1, base + ST_VBS);
         qdef = 0.0;
     } else if mode.is(MODEINITJCT) && !dev.off {
-        vds = tp * 0.0; // icVDS = 0
-        vgs = tp * 0.0; // icVGS = 0
-        vbs = tp * 0.0; // icVBS = 0
+        vds = tp * dev.ic_vds;
+        vgs = tp * dev.ic_vgs;
+        vbs = tp * dev.ic_vbs;
         vges = vgs; vgms = vgs; vdbs = vbs; vsbs = vbs;
 
         if vds == 0.0 && vgs == 0.0 && vbs == 0.0
@@ -2396,11 +2421,8 @@ fn bsim4_load(
 
     dev.cd = cdrain;
 
-    /*
-     * Purpose: Evaluate the capacitances that ac_load stamps.
-     * Constraints: Only the small-signal load needs them. Transient does not integrate BSIM4 charge yet.
-     */
-    if mode.is(MODEINITSMSIG) {
+    let mut charge = TerminalCharge::default();
+    if charge_needed {
         dev.channel = channel_caps(m, p, &ChannelBias {
             vds: big_vds,
             vgs_eff: big_vgs_eff, dvgs_eff_dvg: d_vgs_eff_d_vg,
@@ -2411,11 +2433,18 @@ fn bsim4_load(
             nf: dev.nf, vfbzb: dev.vfbzb, vtfbphi2: dev.vtfbphi2,
             toxp: dev.toxp, coxp: dev.coxp,
         });
-        dev.cgdo = dev.nf * overlap_cap(p.cgdo, p.weff_cv * p.cgdl, p.ckappad, vgd);
-        dev.cgso = dev.nf * overlap_cap(p.cgso, p.weff_cv * p.cgsl, p.ckappas, vgs);
+        let (cgdo, qgdo) = overlap_cap(p.cgdo, p.weff_cv * p.cgdl, p.ckappad, vgd);
+        let (cgso, qgso) = overlap_cap(p.cgso, p.weff_cv * p.cgsl, p.ckappas, vgs);
+        dev.cgdo = dev.nf * cgdo;
+        dev.cgso = dev.nf * cgso;
         let gate_edge = p.weff_cj * dev.nf;
-        dev.capbs = junction_cap(&m.source_junction, &dev.source_diffusion, gate_edge, vbs_jct);
-        dev.capbd = junction_cap(&m.drain_junction, &dev.drain_diffusion, gate_edge, vbd_jct);
+        let (capbs, qbs) = junction_cap(&m.source_junction, &dev.source_diffusion, gate_edge, vbs_jct);
+        let (capbd, qbd) = junction_cap(&m.drain_junction, &dev.drain_diffusion, gate_edge, vbd_jct);
+        dev.capbs = capbs;
+        dev.capbd = capbd;
+        charge = terminal_charge(dev.mode > 0, &dev.channel, &ExtrinsicCharge {
+            qgdo: dev.nf * qgdo, qgso: dev.nf * qgso, qgb: p.cgbo * vgb, qbd, qbs,
+        });
     }
 
     // --- Save state variables ---
@@ -2428,16 +2457,43 @@ fn bsim4_load(
         *noncon = true;
     }
 
-    // --- line850 path (DC: no charge, all gc** = 0) ---
-    let ceqqg = 0.0_f64;
-    let ceqqd = 0.0_f64;
-    let ceqqb = 0.0_f64;
+    /*
+     * Purpose: Integrate the terminal charges and linearize their currents for the matrix.
+     * Rationale: The first transient step has no history, so its charges and currents are also copied to the previous time point.
+     * Constraints: The values stay zero in DC and in the small-signal load, which has no time step.
+     * Reference: ngspice/src/spicelib/devices/bsim4/b4ld.c, line755 to line900
+     */
     let ceqqgmid = 0.0_f64;
-
-    let gcggb = 0.0_f64; let gcgdb = 0.0_f64; let gcgsb = 0.0_f64; let gcgbb = 0.0_f64;
-    let gcdgb = 0.0_f64; let gcddb = 0.0_f64; let gcdsb = 0.0_f64; let gcdbb = 0.0_f64;
-    let gcsgb = 0.0_f64; let gcsdb = 0.0_f64; let gcssb = 0.0_f64; let gcsbb = 0.0_f64;
-    let gcbgb = 0.0_f64; let gcbdb = 0.0_f64; let gcbsb = 0.0_f64; let gcbbb = 0.0_f64;
+    let (mut ceqqg, mut ceqqd, mut ceqqb) = (0.0_f64, 0.0_f64, 0.0_f64);
+    let mut gc = TerminalCaps::default();
+    if charge_needed && !mode.is(MODEINITSMSIG) {
+        let ag0 = dev.ag[0];
+        gc = terminal_caps(dev).map(|row| row.map(|cap| cap * ag0));
+        for (slot, q) in [(ST_QB, charge.bulk), (ST_QG, charge.gate), (ST_QD, charge.drain)] {
+            states.set(0, base + slot, q);
+            if mode.is(MODEINITTRAN) {
+                states.set(1, base + slot, q);
+            }
+            ni_integrate(&dev.ag, states, 0.0, base + slot, dev.order);
+        }
+        let equivalent = |current: f64, [to_g, to_d, to_s]: [f64; 3]| {
+            tp * (current - to_g * vgb + to_d * vbd + to_s * vbs)
+        };
+        ceqqg = equivalent(states.get(0, base + ST_CQG), gc[GATE]);
+        ceqqd = equivalent(states.get(0, base + ST_CQD), gc[DRAIN]);
+        ceqqb = equivalent(states.get(0, base + ST_CQB), gc[BULK]);
+        if mode.is(MODEINITTRAN) {
+            for slot in [ST_CQB, ST_CQG, ST_CQD] {
+                states.set(1, base + slot, states.get(0, base + slot));
+            }
+        }
+    }
+    let to_bulk = |[to_g, to_d, to_s]: [f64; 3]| -(to_g + to_d + to_s);
+    let [gcggb, gcgdb, gcgsb] = gc[GATE];
+    let [gcdgb, gcddb, gcdsb] = gc[DRAIN];
+    let [gcsgb, gcsdb, gcssb] = gc[SOURCE];
+    let [gcbgb, gcbdb, gcbsb] = gc[BULK];
+    let [gcgbb, gcdbb, gcsbb, gcbbb] = gc.map(to_bulk);
     let ggtg = 0.0_f64; let ggtd = 0.0_f64; let ggts = 0.0_f64; let ggtb = 0.0_f64;
     let sxpart: f64;
     let dxpart: f64;
@@ -3008,37 +3064,101 @@ impl JunctionDiode {
     }
 }
 
-/// Source or drain junction capacitance at junction voltage `v`.
+/// Source or drain junction capacitance and charge at junction voltage `v`.
 /// Port of the junction C-V section of b4ld.c.
-fn junction_cap(junction: &JunctionCap, diffusion: &Diffusion, gate_edge: f64, v: f64) -> f64 {
+fn junction_cap(junction: &JunctionCap, diffusion: &Diffusion, gate_edge: f64, v: f64) -> (f64, f64) {
     let sizes = [diffusion.area, diffusion.perimeter, gate_edge];
-    junction.iter().zip(sizes).map(|(part, size)| {
+    junction.iter().zip(sizes).fold((0.0, 0.0), |(cap, charge), (part, size)| {
         let zero_bias = part.unit_cap * size;
         let x = v / part.potential;
         if v < 0.0 {
-            zero_bias.max(0.0) * (-part.grading * (1.0 - x).ln()).exp()
+            // ngspice skips a part without a positive size. bsim4v5 allows a negative perimeter.
+            let zero_bias = zero_bias.max(0.0);
+            let arg = 1.0 - x;
+            let sarg = (-part.grading * arg.ln()).exp();
+            (cap + zero_bias * sarg,
+             charge + part.potential * zero_bias * (1.0 - arg * sarg) / (1.0 - part.grading))
         } else {
-            zero_bias * (1.0 + part.grading * x)
+            (cap + zero_bias * (1.0 + part.grading * x),
+             charge + v * zero_bias * (1.0 + 0.5 * part.grading * x))
         }
-    }).sum()
+    })
 }
 
-/// Gate overlap capacitance per finger for capMod 1 and 2. `bias_cap` is the bias-dependent part.
-fn overlap_cap(fixed: f64, bias_cap: f64, ckappa: f64, v: f64) -> f64 {
+/// Gate overlap capacitance and charge per finger for capMod 1 and 2. `bias_cap` is the bias-dependent part.
+fn overlap_cap(fixed: f64, bias_cap: f64, ckappa: f64, v: f64) -> (f64, f64) {
     let t0 = v + DELTA_1;
     let t1 = (t0 * t0 + 4.0 * DELTA_1).sqrt();
     let t2 = 0.5 * (t0 - t1);
     let t4 = (1.0 - 4.0 * t2 / ckappa).sqrt();
-    fixed + bias_cap - bias_cap * (1.0 - 1.0 / t4) * (0.5 - 0.5 * t0 / t1)
+    (fixed + bias_cap - bias_cap * (1.0 - 1.0 / t4) * (0.5 - 0.5 * t0 / t1),
+     (fixed + bias_cap) * v - bias_cap * (t2 + 0.5 * ckappa * (t4 - 1.0)))
 }
 
 /// Channel charge derivatives, d(charge)/d(voltage to bulk): `cgdb` is dQg/dVd.
-/// Drain and source are exchanged in reverse mode.
+/// `qgate`, `qbulk` and `qdrn` are the charges. Drain and source are exchanged in reverse mode.
 #[derive(Debug, Clone, Copy, Default)]
 struct ChannelCaps {
+    qgate: f64, qbulk: f64, qdrn: f64,
     cggb: f64, cgdb: f64, cgsb: f64,
     cdgb: f64, cddb: f64, cdsb: f64,
     cbgb: f64, cbdb: f64, cbsb: f64,
+}
+
+/// Capacitance from each terminal to gate, drain and source, indexed by `GATE` to `BULK`.
+/// The device terminals are in place in both modes. The bulk column is minus the row sum.
+type TerminalCaps = [[f64; 3]; 4];
+const GATE: usize = 0;
+const DRAIN: usize = 1;
+const SOURCE: usize = 2;
+const BULK: usize = 3;
+
+/// Purpose: Add the overlap and junction capacitances to the channel and undo the reverse-mode exchange.
+/// Rationale: AC multiplies these by omega and transient by ag[0], so both use one mapping.
+/// Reference: ngspice/src/spicelib/devices/bsim4/b4ld.c, line755
+fn terminal_caps(dev: &Bsim4) -> TerminalCaps {
+    let c = &dev.channel;
+    let (cgdo, cgso, cgbo) = (dev.cgdo, dev.cgso, dev.param.cgbo);
+    let csd = -(c.cddb + c.cgdb + c.cbdb);
+    let csg = -(c.cdgb + c.cggb + c.cbgb);
+    let css = -(c.cdsb + c.cgsb + c.cbsb);
+    let (cgd, cgs, cbd, cbs, cdg, cdd, cds, csg, csd, css) = if dev.mode >= 0 {
+        (c.cgdb, c.cgsb, c.cbdb, c.cbsb, c.cdgb, c.cddb, c.cdsb, csg, csd, css)
+    } else {
+        (c.cgsb, c.cgdb, c.cbsb, c.cbdb, csg, css, csd, c.cdgb, c.cdsb, c.cddb)
+    };
+    [
+        [c.cggb + cgdo + cgso + cgbo, cgd - cgdo, cgs - cgso],
+        [cdg - cgdo, cdd + dev.capbd + cgdo, cds],
+        [csg - cgso, csd, css + dev.capbs + cgso],
+        [c.cbgb - cgbo, cbd - dev.capbd, cbs - dev.capbs],
+    ]
+}
+
+/// Overlap charges on the gate and junction charges on the bulk.
+struct ExtrinsicCharge {
+    qgdo: f64, qgso: f64, qgb: f64,
+    qbd: f64, qbs: f64,
+}
+
+/// Charge that transient integrates at each terminal. The source charge is minus their sum.
+#[derive(Default)]
+struct TerminalCharge {
+    gate: f64, drain: f64, bulk: f64,
+}
+
+/// Total terminal charge, with the drain and source charge back on the device terminals.
+fn terminal_charge(forward: bool, channel: &ChannelCaps, e: &ExtrinsicCharge) -> TerminalCharge {
+    let gate = channel.qgate + e.qgdo + e.qgso + e.qgb;
+    let bulk = channel.qbulk - e.qgb;
+    let drain = if forward {
+        channel.qdrn - e.qgdo
+    } else {
+        // In reverse mode the channel's own drain is the device source.
+        let qsrc = channel.qdrn - e.qgso;
+        -(gate + bulk + qsrc)
+    };
+    TerminalCharge { gate, drain: drain - e.qbd, bulk: bulk + e.qbd + e.qbs }
 }
 
 /// What the charge model needs from the DC part of the load. Voltages are mode-exchanged.
@@ -3053,10 +3173,9 @@ struct ChannelBias {
     toxp: f64, coxp: f64,
 }
 
-/// Purpose: Compute the channel capacitances of the charge-thickness model (capMod 2, cvchargeMod 0).
+/// Purpose: Compute the channel charges and capacitances of the charge-thickness model (capMod 2, cvchargeMod 0).
 /// Rationale: Variable names follow b4ld.c so the two can be read side by side.
 /// Assumptions: `abulk0` is Abulk0_Q, scaled by KETAC. mtrlMod is 0. VbseffCV equals Vbseff, because phi - Phis is Vbseff.
-/// Constraints: Only capacitances are returned. Transient also needs qgate, qbulk and qdrn.
 /// Reference: ngspice/src/spicelib/devices/bsim4/b4ld.c, VgsteffCV and CTM sections
 fn channel_caps(m: &Bsim4Model, p: &Bsim4SizeDepParam, b: &ChannelBias) -> ChannelCaps {
     if m.xpart < 0.0 {
@@ -3130,7 +3249,8 @@ fn channel_caps(m: &Bsim4Model, p: &Bsim4SizeDepParam, b: &ChannelBias) -> Chann
     let dcoxeff_dvb = dcoxeff_dtcen * dtcen_dvb;
     let cox_wl_cen = cox_wl * coxeff / m.coxe;
 
-    let qov_cox = cox_wl_cen * (vfbeff - b.vfbzb) / coxeff;
+    let qac0 = cox_wl_cen * (vfbeff - b.vfbzb);
+    let qov_cox = qac0 / coxeff;
     let dqac0_dvg = cox_wl_cen * dvfbeff_dvg + qov_cox * dcoxeff_dvg;
     let dqac0_dvb = cox_wl_cen * dvfbeff_dvb + qov_cox * dcoxeff_dvb;
 
@@ -3145,7 +3265,8 @@ fn channel_caps(m: &Bsim4Model, p: &Bsim4SizeDepParam, b: &ChannelBias) -> Chann
         let t1 = (t0 * t0 + t3).sqrt();
         (t1, cox_wl_cen * t0 / t1)
     };
-    let qov_cox = cox_wl_cen * p.k1ox * (t1 - t0) / coxeff;
+    let qsub0 = cox_wl_cen * p.k1ox * (t1 - t0);
+    let qov_cox = qsub0 / coxeff;
     let dqsub0_dvg = t2 * (dvgs_eff_dvg - dvfbeff_dvg - dvgsteff_dvg) + qov_cox * dcoxeff_dvg;
     let dqsub0_dvd = -t2 * dvgsteff_dvd;
     let dqsub0_dvb = -t2 * (dvfbeff_dvb + 1.0 + dvgsteff_dvb) + qov_cox * dcoxeff_dvb;
@@ -3242,10 +3363,11 @@ fn channel_caps(m: &Bsim4Model, p: &Bsim4SizeDepParam, b: &ChannelBias) -> Chann
     let cbg1 = c * dvgsteff_dvg + qov_cox * dcoxeff_dvg;
 
     // Source charge, by partition
+    let qsrc;
     let (csg, csd, mut csb);
     if m.xpart > 0.5 {
         // 0/100
-        let qsrc = -cox_wl_cen * (t1 / 2.0 + t0 / 4.0 - 0.5 * t0 * t0 / t2);
+        qsrc = -cox_wl_cen * (t1 / 2.0 + t0 / 4.0 - 0.5 * t0 * t0 / t2);
         let qov_cox = qsrc / coxeff;
         let t3 = 4.0 * t2 * t2;
         let t7 = -(0.25 - 12.0 * t0 * (4.0 * t1 - t0) / t3);
@@ -3261,7 +3383,7 @@ fn channel_caps(m: &Bsim4Model, p: &Bsim4SizeDepParam, b: &ChannelBias) -> Chann
         let t2 = t2 / 12.0;
         let t3 = 0.5 * cox_wl_cen / (t2 * t2);
         let t4 = t1 * (2.0 * t0 * t0 / 3.0 + t1 * (t1 - 4.0 * t0 / 3.0)) - 2.0 * t0 * t0 * t0 / 15.0;
-        let qsrc = -t3 * t4;
+        qsrc = -t3 * t4;
         let qov_cox = qsrc / coxeff;
         let t8 = 4.0 / 3.0 * t1 * (t1 - t0) + 0.4 * t0 * t0;
         let t5 = -2.0 * qsrc / t2 - t3 * (t1 * (3.0 * t1 - 8.0 * t0 / 3.0) + 2.0 * t0 * t0 / 3.0);
@@ -3273,8 +3395,12 @@ fn channel_caps(m: &Bsim4Model, p: &Bsim4SizeDepParam, b: &ChannelBias) -> Chann
         csg = c * dvgsteff_dvg + qov_cox * dcoxeff_dvg;
     } else {
         // 50/50
+        qsrc = -0.5 * qgate;
         (csg, csd, csb) = (-0.5 * cgg1, -0.5 * cgd1, -0.5 * cgb1);
     }
+
+    let qgate = qgate + qac0 + qsub0 - qbulk;
+    let qbulk = qbulk - (qac0 + qsub0);
 
     let cbg = cbg1 - dqac0_dvg - dqsub0_dvg;
     let cbd = cbd1 - dqsub0_dvd;
@@ -3287,6 +3413,9 @@ fn channel_caps(m: &Bsim4Model, p: &Bsim4SizeDepParam, b: &ChannelBias) -> Chann
     csb *= b.dvbseff_dvb;
 
     ChannelCaps {
+        qgate,
+        qbulk,
+        qdrn: -(qgate + qbulk + qsrc),
         cggb: cgg,
         cgsb: -(cgg + cgd + cgb),
         cgdb: cgd,
@@ -3343,9 +3472,9 @@ pub fn is_size_scaling_param(key: &str) -> bool {
         || key.strip_prefix(['L', 'W', 'P']).is_some_and(|base| BINNABLE.contains(&base))
 }
 
-/// Purpose: Reject model selectors whose small-signal terms are not ported.
-/// Rationale: The DC result does not depend on these, so the parser accepts them and only AC fails.
-fn check_ac_support(name: &str, m: &Bsim4Model) -> Result<(), SimError> {
+/// Purpose: Reject model selectors whose charge terms are not ported.
+/// Rationale: The DC result does not depend on these, so the parser accepts them and only AC and transient fail.
+fn check_charge_support(name: &str, m: &Bsim4Model) -> Result<(), SimError> {
     let mut unsupported = unsupported_options(m);
     for (selector, value, reject) in [
         ("CAPMOD", m.cap_mod, m.cap_mod == 0 || m.cap_mod == 1),
@@ -3358,7 +3487,7 @@ fn check_ac_support(name: &str, m: &Bsim4Model) -> Result<(), SimError> {
         Ok(())
     } else {
         Err(SimError::Other(format!(
-            "{name}: BSIM4 AC analysis does not support {}", unsupported.join(", "))))
+            "{name}: BSIM4 AC and transient analysis do not support {}", unsupported.join(", "))))
     }
 }
 
@@ -3367,44 +3496,14 @@ fn check_ac_support(name: &str, m: &Bsim4Model) -> Result<(), SimError> {
 /// Constraints: Quasi-static, with no gate, body or bias-dependent source/drain resistance and no gate tunneling.
 /// Reference: ngspice/src/spicelib/devices/bsim4/b4acld.c
 fn bsim4_ac_load(dev: &Bsim4, mna: &mut MnaSystem, omega: f64) -> Result<(), SimError> {
-    check_ac_support(&dev.name, &dev.model)?;
+    check_charge_support(&dev.name, &dev.model)?;
     let (d, s) = (dev.nd, dev.ns);
     let (dp, gp, sp, bp) = (dev.dp, dev.gp, dev.sp, dev.bp);
-    let c = &dev.channel;
-    let (cgdo, cgso, cgbo) = (dev.cgdo, dev.cgso, dev.param.cgbo);
     let forward = dev.mode >= 0;
 
-    // Put the channel's own drain and source back on the device terminals.
-    let csd = -(c.cddb + c.cgdb + c.cbdb);
-    let csg = -(c.cdgb + c.cggb + c.cbgb);
-    let css = -(c.cdsb + c.cgsb + c.cbsb);
-    let (cgd, cgs, cbd, cbs, cdg, cdd, cds, csg, csd, css) = if forward {
-        (c.cgdb, c.cgsb, c.cbdb, c.cbsb, c.cdgb, c.cddb, c.cdsb, csg, csd, css)
-    } else {
-        (c.cgsb, c.cgdb, c.cbsb, c.cbdb, csg, css, csd, c.cdgb, c.cdsb, c.cddb)
-    };
-
-    let xcgg = (c.cggb + cgdo + cgso + cgbo) * omega;
-    let xcgd = (cgd - cgdo) * omega;
-    let xcgs = (cgs - cgso) * omega;
-    let xcdg = (cdg - cgdo) * omega;
-    let xcdd = (cdd + dev.capbd + cgdo) * omega;
-    let xcds = cds * omega;
-    let xcsg = (csg - cgso) * omega;
-    let xcsd = csd * omega;
-    let xcss = (css + dev.capbs + cgso) * omega;
-    let xcbg = (c.cbgb - cgbo) * omega;
-    let xcbd = (cbd - dev.capbd) * omega;
-    let xcbs = (cbs - dev.capbs) * omega;
-
     let m = dev.mult_q;
-    let imaginary = [
-        (gp, [xcgg, xcgd, xcgs]),
-        (dp, [xcdg, xcdd, xcds]),
-        (sp, [xcsg, xcsd, xcss]),
-        (bp, [xcbg, xcbd, xcbs]),
-    ];
-    for (row, [to_g, to_d, to_s]) in imaginary {
+    let susceptance = terminal_caps(dev).map(|row| row.map(|cap| cap * omega));
+    for (row, [to_g, to_d, to_s]) in [gp, dp, sp, bp].into_iter().zip(susceptance) {
         mna.stamp_imag(row, gp, m * to_g);
         mna.stamp_imag(row, dp, m * to_d);
         mna.stamp_imag(row, sp, m * to_s);

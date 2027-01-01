@@ -1,0 +1,9 @@
+* BSIM4 drain junction driven from reverse to forward bias
+VD in 0 PULSE(0.5 -0.9 20p 40p 40p 200p 500p)
+RD in d 1k
+VG g 0 0.3
+RB b 0 500
+M1 d g 0 b NM W=2u L=0.1u NF=4 AD=4p AS=3p PD=9u PS=7u NRS=2 NRD=5
+.model NM NMOS (LEVEL=14 VERSION=4.5 TOXE=3n VTH0=0.4 U0=0.04 RSH=100)
+.tran 1p 55p
+.end
