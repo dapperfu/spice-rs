@@ -73,4 +73,4 @@ When something doesn't match:
 2. **Instrument and run.** Add `eprintln!` tracing to both sides and compare the output step by step. The divergence point tells you exactly which line of code is wrong.
 3. **Read more C.** The answer is always in the reference source. If your Rust code doesn't match, you missed something in the C. Go back and read it again, more carefully.
 
-This approach produced 176 bit-identical circuits out of 224. The remaining divergences are in actively-ported subsystems (BSIM4) or known convergence edge cases.
+On the original suite, this approach produced 176 bit-identical circuits out of 224. The current suite is a different set of 280 circuits; all pass, and 33 are bit-identical.

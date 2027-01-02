@@ -55,7 +55,7 @@ The answer is yes, but not in the way one might expect. The LLM can read ngspice
 
 Prompting LLMs to replicate a complex project like `ngspice` was insufficient to produce a usable port. In every case Claude was either unaware of the divergences it produced or explained them away as expected, insurmountable differences. But when presented with test data that demonstrated the exact cause it corrected the code and produced an implementation with bit-identical results.
 
-As of the latest eval run, spice-rs passes 199 of 226 validation circuits against ngspice at strict tolerances (abs=0.01, rel=0.01), with 176 of those bit-identical to ngspice output. The port covers resistors, capacitors, inductors, diodes, MOSFETs (Level 1/2/3 and BSIM3), BJTs, JFETs, coupled inductors, transmission lines, all source types, and all major analysis modes (.OP, .TRAN, .DC, .AC, .TF, .SENS, .PZ).
+As of the latest eval run, spice-rs passes all 280 validation circuits against ngspice 45.2 (abs=0.01, rel=0.01 or tighter), with 33 of those bit-identical to ngspice output. The port covers resistors, capacitors, inductors, diodes, MOSFETs (Level 1/2/3, BSIM3 and BSIM4), BJTs, JFETs, coupled inductors, transmission lines, switches, behavioral sources, all source types, and all major analysis modes (.OP, .TRAN, .DC, .AC, .TF, .SENS, .PZ).
 
 ---
 

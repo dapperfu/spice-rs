@@ -32,9 +32,9 @@ Also provides `CscMatrix` (compressed sparse column) as the interchange format f
 
 Safe Rust wrapper around `libngspice` (shared library). Provides `NgSpice::new()`, `load_circuit()`, `command()`, and vector extraction. Used exclusively by the eval harness — never by the simulation engine itself. Includes a global mutex since ngspice is not thread-safe.
 
-### `spice-eval` (sim/spice-eval/)
+### `spice-eval` (crates/spice-eval/)
 
-Validation harness that runs test circuits through both spice-rs and ngspice (via `ngspice-ffi`), then compares results. Contains the test circuit manifest (`eval/manifest.toml`) and 224 test circuits organized by complexity layer.
+Validation harness that runs test circuits through both spice-rs and the installed ngspice program, then compares results. Contains the test circuit manifest (`eval/manifest.toml`) and 280 test circuits organized by complexity layer.
 
 ### `spice-rs-wasm` (sim/spice-rs-wasm/)
 
