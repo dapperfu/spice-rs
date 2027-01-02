@@ -2,33 +2,61 @@
 
 A faithful port of [ngspice](https://ngspice.sourceforge.io/) to pure Rust — no C dependencies, no FFI. Compiles to WebAssembly for browser-based circuit simulation.
 
-This is a fork of [ferrite-systems/spice-rs](https://github.com/ferrite-systems/spice-rs). It builds from a plain clone, runs 3.3x faster than it did before optimization, and has a working BSIM4 model.
+**[Read the docs](https://ferrite-systems.github.io/spice-rs/)**
 
-**[Read the upstream docs](https://ferrite-systems.github.io/spice-rs/)**
+## Getting started
 
-## What this fork changes
+Everything needed to build, run and validate spice-rs is now in this repository: the engine, the sparse matrix solver, the WebAssembly crate, the validation circuits and the benchmarks. You need Rust 1.88 or later.
 
-Compared with upstream `main` at `fbaa224`:
+```bash
+git clone https://github.com/ferrite-systems/spice-rs.git
+cd spice-rs
+cargo test
+```
 
-| | upstream | this fork |
+Run the transient analysis of a netlist file and print the final value of chosen nodes:
+
+```bash
+cargo run --release --example deck -- benchmarks/circuits/rlc_line_tran.cir "v(x1)"
+```
+
+Or call the engine from Rust:
+
+```rust
+use spice_rs::runner::run_netlist;
+
+let (values, _) = run_netlist("Divider\nV1 in 0 10\nR1 in out 1k\nR2 out 0 1k\n.op\n.end\n")?;
+println!("{}", values["v(out)"]);
+```
+
+Compare every validation circuit with ngspice. This needs `ngspice` installed; the results below are against version 45.2:
+
+```bash
+cargo run --release -p spice-eval
+```
+
+## What's new
+
+| | Previous release | Now |
 |---|---|---|
-| Builds from a plain clone | No: needs a `sparse-rs` crate that is not published | Yes: matrix solver included in `crates/sparse-rs` |
-| Validation circuits | Reports 199 of 226 passing; harness and circuits not published | 280 of 280 passing; harness and circuits in `crates/spice-eval` |
+| Building | Needed a separate, unpublished `sparse-rs` crate | Builds from a plain clone; the solver is in `crates/sparse-rs` |
+| Validation circuits passing | 199 of 226 | 280 of 280 |
+| Validation harness and circuits | Not in the repository | `crates/spice-eval` |
 | WebAssembly engine source | Compiled binary only | `crates/spice-rs-wasm` |
 | BSIM4 | In progress, 3 circuits failing | DC, AC and transient, in forward and reverse mode |
 | BSIM3 with Vds < 0 | Wrong matrix signs; could fail to converge | Fixed |
 | Switches (S), behavioral sources (B), Gear integration | None | Validated against ngspice |
 | `.param`, `{expression}`, subcircuit parameters, `.global`, `.include` | None | Yes; `.include` through `netlist::read_netlist` |
-| Co-simulation | Runs from start to end | `Transient` stops at any time, takes new source waveforms and continues |
+| Co-simulation | Ran from start to end | `Transient` stops at any time, takes new source waveforms and continues |
 | Benchmarks against ngspice | None | 11 circuits in `benchmarks` |
 
-The original solver and circuits were not available, so this fork wrote its own. Its pass and bit-identical counts are therefore not directly comparable with upstream's.
+The solver, harness and circuits were rebuilt for this release, because the earlier ones were not published. The two pass counts therefore come from different sets of circuits. BSIM4 options that are not ported, such as stress and gate tunneling, are reported as errors; the [BSIM4 reference](docs/src/reference/ch14-06-bsim4.md) lists them.
 
 ### Speed
 
 Analysis time for 11 circuits of 44 to 1602 unknowns, single-threaded, on an Intel Core Ultra 7 355:
 
-| circuit | before ms | now ms | gain | ngspice 45.2 ms | now vs ngspice |
+| circuit | before tuning ms | now ms | gain | ngspice 45.2 ms | now vs ngspice |
 |---|--:|--:|--:|--:|--:|
 | BJT filter, AC | 77.0 | 15.8 | 4.9x | 14.0 | 0.89x |
 | BJT filter, transient | 119.2 | 31.6 | 3.8x | 36.3 | 1.15x |
@@ -43,7 +71,7 @@ Analysis time for 11 circuits of 44 to 1602 unknowns, single-threaded, on an Int
 | RLC line | 1347.7 | 311.2 | 4.3x | 353.3 | 1.14x |
 | **total** | **5805** | **1771** | **3.3x** | **2330** | **1.32x** |
 
-- "Before" is this fork before the speedups, not upstream, which cannot be built to time. Part of the gain is in the solver this fork added.
+- "Before tuning" is the new code at an earlier stage, without the speedups. The previous release could not be timed, because its solver was not published.
 - ngspice ran with its default solver. Its optional KLU solver totals 1798 ms and is faster than spice-rs on the ring and the three meshes.
 - Treat differences under about 5% as ties.
 
@@ -65,14 +93,14 @@ The answer: yes, but only with rigorous evaluation infrastructure. The LLM reads
 
 ## Status
 
-- **276 / 276** validation circuits passing against ngspice 45.2 (abs=0.01, rel=0.01)
+- **280 / 280** validation circuits passing against ngspice 45.2 (abs=0.01, rel=0.01)
 - **33** of those are bit-identical to ngspice output
-- Covers: resistors, capacitors, inductors, diodes, MOSFETs (Level 1/2/3, BSIM3, BSIM4), BJTs, JFETs, coupled inductors, transmission lines, all source types
+- Covers: resistors, capacitors, inductors, diodes, MOSFETs (Level 1/2/3, BSIM3, BSIM4), BJTs, JFETs, coupled inductors, transmission lines, switches, behavioral sources, all source types
 - Analysis modes: `.OP`, `.TRAN`, `.DC`, `.AC`, `.TF`, `.SENS`, `.PZ`
 
 ## Documentation
 
-The upstream docs site, which does not cover this fork's changes, is at **[ferrite-systems.github.io/spice-rs](https://ferrite-systems.github.io/spice-rs/)**. It is an interactive textbook — every circuit diagram, simulation result, and waveform is computed live in your browser via the same WASM-compiled engine that passes the validation suite. No server, no pre-rendered images.
+The docs site at **[ferrite-systems.github.io/spice-rs](https://ferrite-systems.github.io/spice-rs/)** is an interactive textbook — every circuit diagram, simulation result, and waveform is computed live in your browser via the same WASM-compiled engine that passes the validation suite. No server, no pre-rendered images.
 
 The site covers:
 - **Learn SPICE** — From Kirchhoff's laws to BSIM3, with interactive simulations
