@@ -212,6 +212,42 @@ fn source_name_matches(line_name: &str, refdes: &str) -> bool {
     ln.trim_start_matches('v') == rd.trim_start_matches('v')
 }
 
+/// The SPICE waveform of a source requested through the builder, or None when the request has none.
+fn builder_waveform(spec: &Value) -> Option<String> {
+    Some(if let Some(dc) = spec.get("dc") {
+        format!("DC {}", dc)
+    } else if let Some(pulse) = spec.get("pulse") {
+        format!(
+            "PULSE({} {} {} {} {} {} {})",
+            pulse.get("v1").unwrap_or(&json!(0)),
+            pulse.get("v2").unwrap_or(&json!(5)),
+            pulse.get("td").unwrap_or(&json!(0)),
+            pulse.get("tr").unwrap_or(&json!(1e-9)),
+            pulse.get("tf").unwrap_or(&json!(1e-9)),
+            pulse.get("pw").unwrap_or(&json!(1e-3)),
+            pulse.get("per").unwrap_or(&json!(2e-3)),
+        )
+    } else if let Some(sine) = spec.get("sine") {
+        format!(
+            "SIN({} {} {} {} {} {})",
+            sine.get("vo").unwrap_or(&json!(0)),
+            sine.get("va").unwrap_or(&json!(1)),
+            sine.get("freq").unwrap_or(&json!(1000)),
+            sine.get("td").unwrap_or(&json!(0)),
+            sine.get("theta").unwrap_or(&json!(0)),
+            sine.get("phase").unwrap_or(&json!(0)),
+        )
+    } else if let Some(ac) = spec.get("ac") {
+        format!(
+            "DC {} AC {}",
+            ac.get("dc").unwrap_or(&json!(0)),
+            ac.get("mag").unwrap_or(&json!(1))
+        )
+    } else {
+        return None;
+    })
+}
+
 fn apply_builder_sources(netlist: &str, sources: &HashMap<String, Value>) -> String {
     if sources.is_empty() {
         return netlist.to_string();
@@ -224,38 +260,7 @@ fn apply_builder_sources(netlist: &str, sources: &HashMap<String, Value>) -> Str
             if source_name_matches(line_name, refdes) {
                 let parts: Vec<&str> = line.split_whitespace().collect();
                 if parts.len() >= 3 {
-                    let wave = if let Some(dc) = spec.get("dc") {
-                        format!("DC {}", dc)
-                    } else if let Some(pulse) = spec.get("pulse") {
-                        format!(
-                            "PULSE({} {} {} {} {} {} {})",
-                            pulse.get("v1").unwrap_or(&json!(0)),
-                            pulse.get("v2").unwrap_or(&json!(5)),
-                            pulse.get("td").unwrap_or(&json!(0)),
-                            pulse.get("tr").unwrap_or(&json!(1e-9)),
-                            pulse.get("tf").unwrap_or(&json!(1e-9)),
-                            pulse.get("pw").unwrap_or(&json!(1e-3)),
-                            pulse.get("per").unwrap_or(&json!(2e-3)),
-                        )
-                    } else if let Some(sine) = spec.get("sine") {
-                        format!(
-                            "SIN({} {} {} {} {} {})",
-                            sine.get("vo").unwrap_or(&json!(0)),
-                            sine.get("va").unwrap_or(&json!(1)),
-                            sine.get("freq").unwrap_or(&json!(1000)),
-                            sine.get("td").unwrap_or(&json!(0)),
-                            sine.get("theta").unwrap_or(&json!(0)),
-                            sine.get("phase").unwrap_or(&json!(0)),
-                        )
-                    } else if let Some(ac) = spec.get("ac") {
-                        format!(
-                            "DC {} AC {}",
-                            ac.get("dc").unwrap_or(&json!(0)),
-                            ac.get("mag").unwrap_or(&json!(1))
-                        )
-                    } else {
-                        parts[3..].join(" ")
-                    };
+                    let wave = builder_waveform(spec).unwrap_or_else(|| parts[3..].join(" "));
                     out.push(format!("{} {} {} {}", parts[0], parts[1], parts[2], wave));
                     replaced = true;
                     break;
@@ -266,6 +271,26 @@ fn apply_builder_sources(netlist: &str, sources: &HashMap<String, Value>) -> Str
             out.push(line.to_string());
         }
     }
+    // A source that the circuit does not draw drives the net of the same name. It goes after the title line.
+    let mut missing: Vec<String> = sources
+        .iter()
+        .filter(|(refdes, _)| {
+            !netlist.lines().skip(1).any(|line| source_name_matches(line.split_whitespace().next().unwrap_or(""), refdes))
+        })
+        .filter_map(|(refdes, spec)| {
+            let net = refdes.to_ascii_lowercase();
+            let used = netlist
+                .lines()
+                .skip(1)
+                .filter(|line| !line.starts_with('.'))
+                .any(|line| line.split_whitespace().skip(1).any(|word| word.eq_ignore_ascii_case(&net)));
+            let wave = builder_waveform(spec).filter(|_| used && net.starts_with('v'))?;
+            Some(format!("{refdes} {net} 0 {wave}"))
+        })
+        .collect();
+    missing.sort();
+    let after_title = out.len().min(1);
+    out.splice(after_title..after_title, missing);
     let mut text = out.join("\n");
     text.push('\n');
     text
@@ -319,7 +344,7 @@ fn node_voltage(result: &Value, net: &str) -> f64 {
             return v;
         }
     }
-    if let Some(signals) = result.get("signals").and_then(|v| v.as_object()) {
+    if let Some(signals) = result.get("signals").or_else(|| result.get("signals_mag")).and_then(|v| v.as_object()) {
         let name = format!("v({key})");
         if let Some(arr) = signals.get(&name).and_then(|v| v.as_array()) {
             return arr.last().and_then(|v| v.as_f64()).unwrap_or(0.0);
@@ -478,4 +503,42 @@ impl Default for SimulationEngine {
 #[allow(dead_code)]
 fn _keep_json_escape(map: &HashMap<String, f64>) -> Map<String, Value> {
     json_escape_map(map)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builder_adds_a_source_that_the_circuit_does_not_draw() {
+        let kdl = r#"circuit "RC Filter" {
+            group "rc" {
+                component "R1" type="resistor" { value "1k"; port "1" net="vin"; port "2" net="vout" }
+                component "C1" type="capacitor" { value "1n"; port "1" net="vout"; port "2" net="gnd" }
+            }
+            node "gnd" role="ground"
+            node "vout" label="Vout"
+        }"#;
+        let config = json!({
+            "kdl": kdl,
+            "sources": {"VIN": {"ac": {"dc": 0, "mag": 1, "phase": 0}}},
+            "analysis": {"ac": {"sweep": "dec", "npts": 20, "fstart": 1, "fstop": 1e7}},
+            "measures": [{"label": "Vout", "kind": "voltage", "net": "vout"}],
+        });
+        let Ok(text) = SimulationEngine::new().simulate_builder(&config.to_string()) else { panic!("analysis failed") };
+        let result: Value = serde_json::from_str(&text).unwrap();
+        let magnitudes = result["signals_mag"]["v(vout)"].as_array().unwrap();
+        assert_eq!(&result["measures"][0]["value"], magnitudes.last().unwrap());
+        for (f, mag) in result["frequencies"].as_array().unwrap().iter().zip(magnitudes) {
+            let wrc = 2.0 * std::f64::consts::PI * f.as_f64().unwrap() * 1e-6;
+            assert!((mag.as_f64().unwrap() - 1.0 / (1.0 + wrc * wrc).sqrt()).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn builder_replaces_a_source_that_the_circuit_draws() {
+        let sources = HashMap::from([("VIN".to_string(), json!({"dc": 2}))]);
+        let text = apply_builder_sources("T\nVin vin 0 DC 1\nR1 vin 0 1k\n.op\n.end\n", &sources);
+        assert_eq!(text, "T\nVin vin 0 DC 2\nR1 vin 0 1k\n.op\n.end\n");
+    }
 }
