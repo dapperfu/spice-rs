@@ -4,7 +4,7 @@ spice-rs validates correctness by running test circuits through both spice-rs an
 
 The validation infrastructure consists of:
 
-- **224 test circuits** organized by complexity layer (L1 through L6+)
+- **280 test circuits** organized by complexity layer (L1 through L7)
 - **The spice-eval harness** that runs both engines and compares results
 - **Divergence reporting** that identifies the exact device and parameter where the engines disagree
 - **Trace export** for deep investigation of transient waveform divergences
@@ -13,7 +13,7 @@ The standard: if a circuit produces different output than ngspice (beyond tolera
 
 ## Chapters
 
-- [Test Circuits](ch20-01-test-circuits.md) — the 224 test circuits organized by category
+- [Test Circuits](ch20-01-test-circuits.md) — the 280 test circuits organized by category
 - [Divergence Reports](ch20-02-divergence-reports.md) — reading and using divergence reports
 - [Trace Export](ch20-03-trace-export.md) — deep investigation with per-timestep JSON traces
 - [Current Status](ch20-04-status.md) — parity status and known issues

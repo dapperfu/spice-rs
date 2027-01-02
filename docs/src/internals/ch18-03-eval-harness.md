@@ -1,8 +1,8 @@
 # Eval Harness
 
-The `spice-eval` crate (`sim/spice-eval/`) is the validation backbone of the port. It runs test circuits through both spice-rs and ngspice (via FFI), compares results, and reports divergences.
+The `spice-eval` crate (`crates/spice-eval/`) is the validation backbone of the port. It runs test circuits through both spice-rs and the installed ngspice program, compares results, and reports divergences.
 
-**Source:** `sim/spice-eval/src/main.rs`
+**Source:** `crates/spice-eval/src/main.rs`
 
 ## Architecture
 
@@ -11,18 +11,16 @@ spice-eval
 ├── src/main.rs          — CLI, comparison logic, report formatting
 └── eval/
     ├── manifest.toml    — test circuit registry (name, file, tolerances)
-    ├── results.json     — last run results (for regression detection)
+    ├── results.txt      — last run results
     ├── dc/              — DC operating point circuits
     ├── tran/            — transient circuits
     ├── ac/              — AC analysis circuits
     └── ...
 ```
 
-The harness initializes ngspice via `NgSpice::new()`, verifies the build tag (`ferrite-build-NNN`), and runs a constants parity check (a trivial diode circuit) to catch fundamental constant mismatches early.
-
 For each test circuit, it:
 1. Runs `spice_rs::runner::run_netlist(netlist)` to get spice-rs results.
-2. Runs the same netlist through ngspice via FFI to get reference results.
+2. Runs the same netlist through `ngspice -b` to get reference results.
 3. Compares per-node values using the tolerance from the manifest.
 
 ## Tolerance rules
@@ -39,7 +37,7 @@ The rule is absolute: **never loosen tolerances to make a test pass.** If a test
 cargo run --release --bin spice-eval
 ```
 
-Runs all 224 circuits and prints a table:
+Runs all 280 circuits and prints a table:
 
 ```
 ┌─────────────────────────────────────────────────────┬──────────┬─────────────┬─────────────┐
@@ -50,7 +48,7 @@ Runs all 224 circuits and prints a table:
 │ ...                                                 │          │             │             │
 └──────────────────────────────────────────��──────────┴──────────┴───────��─────┴─────────────┘
 
-200 passed, 3 failed, 3 errors, 0 skipped
+280 passed, 0 failed, 0 errors, 0 ngspice errors, 33 bit-identical
 ```
 
 Status values:

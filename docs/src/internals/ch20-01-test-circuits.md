@@ -1,6 +1,6 @@
 # Test Circuits
 
-The eval harness contains 224 test circuits registered in `sim/spice-eval/eval/manifest.toml`. They are organized in six complexity layers, each building on the previous.
+The eval harness contains 280 test circuits registered in `crates/spice-eval/eval/manifest.toml`. They are organized in seven complexity layers, each building on the previous.
 
 ## Layer structure
 
@@ -71,19 +71,25 @@ Multiple nonlinear devices interacting. Exercises the NR loop with coupled nonli
 
 **Tolerance:** abs=0.01, rel=0.01.
 
-### L6+: Full circuits (192 circuits)
+### L6: Full circuits (244 circuits)
 
 The bulk of the test suite. Includes:
 
 - **BSIM3 circuits** — NMOS/PMOS with BSIM3v3 models, various geometries and bias conditions
-- **BSIM4 circuits** — next-generation model (in progress)
+- **BSIM4 circuits** — 62 circuits in DC, AC and transient
 - **MOSFET Level 2/3** — legacy models with short-channel effects
 - **Complex topologies** — feedback amplifiers, oscillators, bias networks
 - **Specialized devices** — transmission lines, mutual inductors, controlled sources
-- **Analysis types** — DC sweep, AC, transient, transfer function, sensitivity, pole-zero
+- **Analysis types** — DC sweep, AC, transient
 - **Edge cases** — zero-valued components, floating nodes with gshunt, temperature variations
 
-**Tolerance:** abs=0.01, rel=0.01 (some AC and precision tests use tighter values).
+**Tolerance:** abs=0.01, rel=0.01. The BSIM4 circuits for reverse mode, AC, transient and optional parameters use rel=1e-3 to 1e-5.
+
+### L7: Switches, behavioral sources and parameters (4 circuits)
+
+Switches, behavioral sources, Gear integration, and parameters with nested subcircuits. All are transient analyses.
+
+**Tolerance:** abs=0.01, rel=0.01.
 
 ## Manifest format
 
@@ -93,12 +99,11 @@ Each circuit is registered in `manifest.toml`:
 [[circuit]]
 name = "[L3] NMOS Level 1 DC"
 file = "dc/L3_nmos_level1.cir"
-[circuit.tolerances]
 abs = 0.01
 rel = 0.01
 ```
 
-The `file` path is relative to `sim/spice-eval/eval/`. Circuit files are standard SPICE netlists that both spice-rs and ngspice can parse.
+The `file` path is relative to `crates/spice-eval/eval/`. Circuit files are standard SPICE netlists that both spice-rs and ngspice can parse.
 
 ## Adding a test circuit
 
@@ -112,6 +117,6 @@ The `file` path is relative to `sim/spice-eval/eval/`. Circuit files are standar
 
 **No golden files.** Test circuits are not compared against stored reference values. They are compared against a live ngspice run. This means updating ngspice (via the vendor submodule) automatically updates the reference.
 
-**Tolerance is a floor, not a target.** The standard tolerance (0.01) is the minimum — most circuits achieve much better accuracy. 176 out of 224 circuits produce bit-identical results. The tolerance exists to handle the few circuits where floating-point non-associativity causes tiny divergences.
+**Tolerance is a floor, not a target.** The standard tolerance (0.01) is the minimum — most circuits achieve much better accuracy. 33 of 280 circuits produce bit-identical results. The tolerance exists to handle the few circuits where floating-point non-associativity causes tiny divergences.
 
 **Every device model needs a circuit.** When porting a new device model, create at least one L3 (single device) circuit for it before tackling more complex configurations.

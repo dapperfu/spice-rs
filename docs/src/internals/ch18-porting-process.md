@@ -4,7 +4,7 @@ spice-rs was built by systematically reading ngspice C source code and translati
 
 SPICE has 50 years of accumulated numerical tricks. Every `if`-statement, every magic constant, every seemingly redundant check exists because someone hit a real circuit that broke without it. The ngspice codebase encodes the hard-won solutions to thousands of convergence edge cases, numerical stability issues, and device physics subtleties. Trying to "improve" or "simplify" this code without understanding every line is how simulator ports fail.
 
-This chapter documents the methodology that achieved 200/224 test circuits passing with 176 producing bit-identical results to ngspice.
+This chapter documents the porting methodology. On the original suite it reached 200 of 224 test circuits passing, with 176 bit-identical to ngspice. The current suite is a different set of 280 circuits; all pass, and 33 are bit-identical.
 
 ## Chapters
 
